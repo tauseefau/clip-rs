@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install Zig
+        uses: goto-bus-stop/setup-zig@v2
+
+      - name: Install cargo-zigbuild and NSIS
+        run: |
+          cargo install cargo-zigbuild --locked
+          sudo apt-get update
+          sudo apt-get install -y nsis
+
+      - name: Build Linux binary
+        run: ./scripts/build-linux.sh
+
+      - name: Build Windows binary, portable zip and installer
+        run: ./scripts/build-windows.sh
+
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum clip-*-linux-x64 \
+                    clip-*-windows-x64-portable.zip \
+                    clip-*-windows-x64-setup.exe > SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/clip-*-linux-x64
+            dist/clip-*-windows-x64-portable.zip
+            dist/clip-*-windows-x64-setup.exe
+            dist/SHA256SUMS.txt
