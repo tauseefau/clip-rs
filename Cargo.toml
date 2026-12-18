@@ -1,0 +1,26 @@
+[package]
+name = "clip"
+version = "0.1.0"
+edition = "2021"
+description = "Self-hosted screen recorder and video editor for creators — local Rust build"
+license = "MIT"
+
+[dependencies]
+axum = { version = "0.8", features = ["http1", "tokio", "json", "query"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "process", "signal", "sync", "time", "net", "io-std"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+rust-embed = "8"
+futures-util = "0.3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+subtle = "2"
+base64 = "0.22"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
