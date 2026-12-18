@@ -10,6 +10,21 @@ is a local server on `127.0.0.1` that opens your default browser automatically.
 
 Everything runs on your own computer: no account, no subscription, no cloud.
 
+## Download and install
+
+Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/clip-rs/releases/latest):
+
+| Platform | Download | Notes |
+| --- | --- | --- |
+| Windows x64 | [`clip-0.1.0-windows-x64-setup.exe`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
+| Windows x64 | [`clip-0.1.0-windows-x64-portable.zip`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-windows-x64-portable.zip) | Unzip and run `clip.exe`. |
+| Linux x64 | [`clip-0.1.0-linux-x64`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
+
+Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/SHA256SUMS.txt).
+
+Windows builds are not code-signed, so SmartScreen may show a warning the first time: choose
+**More info → Run anyway**.
+
 ## What is included
 
 - **Record** — screen + camera + microphone in the browser, with live drawing, zoom, spotlight and
