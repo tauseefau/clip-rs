@@ -291,3 +291,24 @@ pub async fn read_json(req: Request) -> AppResult<Value> {
         Err(AppError::bad("Body must be a JSON object"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{state::is_color, valid_id};
+
+    #[test]
+    fn valid_id_accepts_only_safe_ids() {
+        assert!(valid_id("abc-123"));
+        for id in ["", "../x", "A"] {
+            assert!(!valid_id(id));
+        }
+    }
+
+    #[test]
+    fn is_color_requires_hex_rgb() {
+        assert!(is_color("#ffffff"));
+        for color in ["red", "white", "red:x", "white,drawbox"] {
+            assert!(!is_color(color));
+        }
+    }
+}

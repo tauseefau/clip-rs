@@ -1465,3 +1465,35 @@ pub async fn serve_package(State(st): State<AppState>, AxPath(id): AxPath<String
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drawtext_uses_textfile_without_expansion() {
+        let overlay = Overlay {
+            text: "Raw text: %{pts}".into(),
+            x: 0.5,
+            y: 0.5,
+            size: 24.0,
+            color: "#ffffff".into(),
+            font: "sans".into(),
+            bold: false,
+            start: None,
+            end: None,
+        };
+        let filter = drawtext(&overlay, "overlay.txt", 1.0);
+        assert!(filter.contains("textfile=overlay.txt"));
+        assert!(filter.contains("expansion=none"));
+        assert!(!filter.contains(&overlay.text));
+    }
+
+    #[test]
+    fn validate_edit_rejects_cut_outside_trim() {
+        let (_dir, state) = crate::tests::test_state(None);
+        let edit = json!({"trim": {"start": 2, "end": 5}, "cuts": [[0, 4]]});
+        let err = validate_edit(&state, &edit).err().expect("cut exceeds trimmed duration");
+        assert_eq!(err.message, "Cuts must lie inside the trimmed clip");
+    }
+}
