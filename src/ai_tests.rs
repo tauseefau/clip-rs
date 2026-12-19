@@ -1,0 +1,134 @@
+use crate::{tests::test_state, *};
+use axum::body::{to_bytes, Body};
+use tower::ServiceExt;
+
+const SECRET: &str = "mock-secret-123";
+async fn api(st: &AppState, path: &str, body: Option<Value>, expected: u16) -> Value {
+    let req = Request::builder()
+        .uri(format!("/api/ai/{path}"))
+        .method(if body.is_some() { "POST" } else { "GET" })
+        .header("host", "localhost:4321")
+        .header("content-type", "application/json")
+        .body(Body::from(body.unwrap_or_default().to_string()))
+        .unwrap();
+    let res = build_router(st.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), expected);
+    let bytes = to_bytes(res.into_body(), 100000).await.unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains(SECRET));
+    serde_json::from_slice(&bytes).unwrap()
+}
+async fn save(st: &AppState, preset: &str, url: &str) {
+    api(
+        st,
+        "settings",
+        Some(json!({"preset":preset,"base_url":url,"chat_model":"demo","key":SECRET})),
+        200,
+    )
+    .await;
+}
+#[tokio::test]
+async fn settings_never_return_the_key() {
+    let (dir, st) = test_state(None);
+    save(&st, "ollama", "http://localhost").await;
+    let mut data = api(&st, "settings", None, 200).await;
+    assert_eq!(data["has_key"], true);
+    assert!(!std::fs::read_to_string(dir.path().join("ai.json"))
+        .unwrap()
+        .contains(SECRET));
+    data["key"] = json!("");
+    api(&st, "settings", Some(data), 200).await;
+    assert!(!dir.path().join("ai-key").exists());
+}
+#[cfg(unix)]
+#[tokio::test]
+async fn key_file_is_user_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, st) = test_state(None);
+    save(&st, "custom", "http://localhost").await;
+    assert_eq!(
+        dir.path()
+            .join("ai-key")
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+}
+async fn mock(router: Router) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{addr}/v1")
+}
+#[tokio::test]
+async fn ollama_preset_sends_no_authorization() {
+    let (_dir, st) = test_state(None);
+    let url = mock(
+        Router::new()
+            .route(
+                "/v1/models",
+                get(|headers: axum::http::HeaderMap| async move {
+                    assert!(!headers.contains_key("authorization"));
+                    Json(json!({"data":[{"id":"demo"},{"id":SECRET}]}))
+                }),
+            )
+            .route(
+                "/v1/chat/completions",
+                post(|headers: axum::http::HeaderMap| async move {
+                    assert!(!headers.contains_key("authorization"));
+                    Json(json!({"choices":[{"message":{"content":SECRET}}]}))
+                }),
+            ),
+    )
+    .await;
+    save(&st, "custom", &url).await;
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"ollama","base_url":url,"chat_model":"demo"})),
+        200,
+    )
+    .await;
+    assert_eq!(api(&st, "models", None, 200).await, json!(["demo"]));
+    assert_eq!(api(&st, "test", Some(json!({})), 200).await["ok"], true);
+}
+async fn failure(url: &str, detail: &str) {
+    let (_dir, st) = test_state(None);
+    save(&st, "custom", url).await;
+    let res = api(&st, "test", Some(json!({})), 502).await;
+    assert_eq!(res["ok"], false);
+    assert!(res["detail"].as_str().unwrap().contains(detail));
+}
+#[tokio::test]
+async fn unreachable_provider_is_a_clear_error() {
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    failure(&format!("http://{addr}"), "Could not reach").await;
+}
+#[tokio::test]
+async fn provider_401_says_check_key() {
+    let url = mock(Router::new().route(
+        "/v1/chat/completions",
+        post(|headers: axum::http::HeaderMap| async move {
+            assert!(headers.contains_key("authorization"));
+            (StatusCode::UNAUTHORIZED, SECRET)
+        }),
+    ))
+    .await;
+    failure(&url, "Check your API key").await;
+}
+#[tokio::test]
+async fn slow_provider_times_out() {
+    let url = mock(
+        Router::new().fallback(|| async { tokio::time::sleep(Duration::from_secs(30)).await }),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(15), failure(&url, "timed out"))
+        .await
+        .unwrap();
+}

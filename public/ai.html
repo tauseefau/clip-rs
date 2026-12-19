@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI · Clip</title>
+  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/">Clip</a>
+    <nav aria-label="Main">
+      <a href="/">Record</a>
+      <a href="/library">Library</a>
+      <a href="/stitch">Stitch</a>
+      <a href="/ai" aria-current="page">AI</a>
+    </nav>
+  </div>
+
+  <main>
+    <h1 class="page-title">AI settings</h1>
+    <p>AI is optional. Save your provider before listing models or testing the connection.</p>
+    <form class="edit-panel" id="settings" method="post" autocomplete="off">
+      <label for="preset">Provider</label>
+      <select id="preset" name="preset">
+        <option value="ollama">Ollama (local)</option>
+        <option value="openai">OpenAI</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="custom">Custom</option>
+      </select>
+      <label>Base URL<input type="url" name="base_url" required></label>
+      <label>API key<input type="password" id="secret" autocomplete="new-password" placeholder="Leave blank to keep the current key"></label>
+      <p id="keyStatus"></p>
+      <p>All providers except Ollama use the saved key. CLIP_AI_KEY overrides the saved key.</p>
+      <label class="check"><input type="checkbox" id="clear"> Clear saved key on save</label>
+      <label>Chat model<input name="chat_model" list="models"></label>
+      <datalist id="models"></datalist>
+      <button type="button" class="btn" id="list">List models</button>
+      <label>Speech-to-text model<input name="stt_model"></label>
+      <label>Voice model<input name="tts_model"></label>
+      <label>Voice<input name="voice"></label>
+      <h2>Local transcription</h2>
+      <label>Whisper executable<input name="whisper_cli" placeholder="whisper-cli"></label>
+      <label>Whisper model file<input name="whisper_model"></label>
+      <div class="actions">
+        <button class="btn primary" type="submit">Save settings</button>
+        <button class="btn" type="button" id="test">Test connection</button>
+      </div>
+    </form>
+    <p class="notice" role="status" id="status"></p>
+  </main>
+  <footer class="site-footer">
+    <span>Clip {{VERSION}}</span>
+    <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
+    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Clip%20bug%20report">tauseef@diyyourdata.com</a></span>
+  </footer>
+  <script>
+    const $ = id => document.getElementById(id);
+    const form = $('settings');
+    const urls = {
+      ollama: 'http://127.0.0.1:11434/v1',
+      openai: 'https://api.openai.com/v1',
+      openrouter: 'https://openrouter.ai/api/v1',
+      custom: ''
+    };
+    let dirty = false;
+    form.oninput = () => { dirty = true; };
+    $('preset').onchange = () => {
+      form.elements.base_url.value = urls[$('preset').value];
+      $('models').replaceChildren();
+    };
+    $('clear').onchange = () => { $('secret').disabled = $('clear').checked; };
+
+    async function api(path, body) {
+      const response = await fetch('/api/ai/' + path, body === undefined ? {} : {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || result.error || 'Request failed');
+      return result;
+    }
+    async function run(action) {
+      $('status').textContent = 'Working…';
+      form.inert = true;
+      try {
+        $('status').textContent = await action();
+      } catch (error) {
+        $('status').textContent = error.message;
+      } finally {
+        form.inert = false;
+      }
+    }
+    function keyStatus(data) {
+      $('keyStatus').textContent = data.has_key ? 'Key saved or supplied by environment.' : 'No key configured.';
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      run(async () => {
+        const data = Object.fromEntries(new FormData(form));
+        if ($('clear').checked) data.key = '';
+        else if ($('secret').value) data.key = $('secret').value;
+        keyStatus(await api('settings', data));
+        $('secret').value = '';
+        $('secret').disabled = $('clear').checked = dirty = false;
+        return 'Settings saved.';
+      });
+    };
+    async function listModels() {
+      if (dirty) return 'Save your settings first.';
+      const ids = await api('models');
+      $('models').replaceChildren(...ids.map(id => new Option(id, id)));
+      return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
+    }
+    $('list').onclick = () => run(listModels);
+    $('test').onclick = () => run(async () => dirty ? 'Save your settings first.' : (await api('test', {})).detail);
+    run(async () => {
+      const data = await api('settings');
+      for (const field of form.elements) {
+        if (field.name) field.value = data[field.name];
+      }
+      keyStatus(data);
+      if (data.preset === 'ollama') {
+        form.inert = false;
+        return listModels();
+      }
+      return '';
+    });
+  </script>
+</body>
+</html>

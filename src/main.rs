@@ -1,3 +1,6 @@
+mod ai;
+#[cfg(test)]
+mod ai_tests;
 mod media;
 mod render;
 mod state;
@@ -423,6 +426,7 @@ fn page_for_path(pathname: &str) -> Option<&'static str> {
         "/" => Some("/index.html"),
         "/library" => Some("/library.html"),
         "/stitch" => Some("/stitch.html"),
+        "/ai" => Some("/ai.html"),
         _ => {
             if let Some(id) = pathname.strip_prefix("/watch/") {
                 if valid_id(id) {
@@ -687,6 +691,9 @@ fn open_browser(url: &str) {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/ai/settings", get(ai::settings).post(ai::save))
+        .route("/api/ai/test", post(ai::test_connection))
+        .route("/api/ai/models", get(ai::models))
         .route("/api/recordings", get(list_recordings).post(media::create_recording))
         .route(
             "/api/recordings/{id}",
@@ -788,6 +795,8 @@ async fn main() {
     };
 
     let inner = Inner {
+        data: data.clone(),
+        ai_lock: Mutex::new(()),
         port: actual_port,
         media: media_dir,
         tmp: tmp_dir,
@@ -855,6 +864,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let state = AppState(Arc::new(Inner {
+            data: root.into(),
+            ai_lock: Mutex::new(()),
             port: 4321,
             media: root.into(),
             tmp: root.into(),

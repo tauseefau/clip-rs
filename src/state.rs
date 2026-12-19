@@ -87,6 +87,8 @@ pub struct MusicRow {
 pub struct AppState(pub Arc<Inner>);
 
 pub struct Inner {
+    pub data: PathBuf,
+    pub ai_lock: Mutex<()>,
     pub port: u16,
     pub media: PathBuf,
     pub tmp: PathBuf,
