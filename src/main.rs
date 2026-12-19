@@ -41,7 +41,7 @@ struct FontAssets;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Where "Support Kinemara" sends people: a Stripe Payment Link, pay what you want.
-const DONATE_URL: &str = "https://diyyourdata.com/kinemara#support";
+const DONATE_URL: &str = "https://buy.stripe.com/cNi14n2ARaWrgnR0t77EQ01";
 const DEFAULT_PORT: u16 = 3001;
 
 struct Options {
