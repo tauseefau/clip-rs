@@ -383,7 +383,7 @@ async fn security(State(st): State<AppState>, req: Request, next: Next) -> Respo
         let valid = match req.uri().path() {
             "/api/recordings" => mime.strip_prefix("video/").is_some_and(|s| !s.is_empty()),
             "/api/brand/watermark" => mime.strip_prefix("image/").is_some_and(|s| !s.is_empty()),
-            "/api/brand/music" => mime.strip_prefix("audio/").is_some_and(|s| !s.is_empty()),
+            "/api/brand/music" => mime.strip_prefix("audio/").is_some_and(|s| !s.is_empty()) || mime == "application/octet-stream",
             _ => mime == "application/json",
         };
         if !valid {
@@ -915,6 +915,8 @@ mod tests {
             assert_ne!(status(post_request(path, mime), None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
             assert_eq!(status(post_request(path, "text/plain"), None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
         }
+        // A music file the browser can't type is sent as octet-stream (a preflighted type, so still not cross-site).
+        assert_ne!(status(post_request("/api/brand/music", "application/octet-stream"), None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
 
     #[tokio::test]

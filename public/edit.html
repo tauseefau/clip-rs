@@ -811,7 +811,7 @@
       try {
         const { id } = await request(MUSIC, {
           method: 'POST',
-          headers: { 'x-filename': encodeURIComponent(file.name) },
+          headers: { 'x-filename': encodeURIComponent(file.name), 'content-type': file.type || 'application/octet-stream' },
           body: file,
         });
         await loadMusic(id);
