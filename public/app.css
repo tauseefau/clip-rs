@@ -46,7 +46,7 @@ h1, h2, p { margin: 0; }
   border-radius: 6px;
   background: url("/kinemara-mark.svg") center / contain no-repeat;
 }
-.topbar nav { display: flex; gap: 4px; margin-left: auto; }
+.topbar nav { display: flex; overflow-x: auto; gap: 4px; margin-left: auto; }
 .topbar nav a {
   padding: 6px 12px;
   border-radius: 8px;
@@ -639,3 +639,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .update-banner a { color: #fff; font-weight: 700; }
 .update-banner button { background: transparent; color: #fff; border: 1px solid rgb(255 255 255 / 50%);
   border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+
+.speech-fields { display: grid; gap: 8px; }
+main.help { max-width: 820px; overflow-wrap: anywhere; }
+.help pre { margin: 0; padding: 12px; background: var(--bg); white-space: pre-wrap; }

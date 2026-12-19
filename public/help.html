@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help · Kinemara</title>
+  <link rel="icon" href="/kinemara-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/">Kinemara</a>
+    <nav aria-label="Main">
+      <a href="/">Record</a>
+      <a href="/library">Library</a>
+      <a href="/stitch">Stitch</a>
+      <a href="/create">Create</a>
+      <a href="/ai">AI</a>
+      <a href="/help" aria-current="page">Help</a>
+    </nav>
+  </div>
+
+  <main class="help">
+    <h1 class="page-title">Help</h1>
+    <section class="edit-panel">
+      <h2>Getting started</h2>
+      <p>Open <a href="/">Record</a>, select your microphone if you want narration, then start recording and choose the screen, window or tab to share. Stop when you’re done.</p>
+      <p>Open your recording in the <a href="/library">Library</a> to watch or edit it. Preview your changes before rendering a new copy. Your original stays intact. Recording and editing work without AI.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>AI settings</h2>
+      <p>For free local chat, run Ollama with a downloaded chat model. In <a href="/ai">AI</a>, choose Ollama, save, then select List models. Enter a chat model, save again and use Test connection.</p>
+      <p>For cloud chat, choose your provider and enter its API key and model. Kinemara stores saved keys on this computer. Ask AI sends your instruction, duration, current edit and available transcript to the chat provider. Review the suggested edit before rendering.</p>
+      <p>Under Speech, choose Same as chat to reuse that provider or choose a separate service. API captions send extracted audio to the speech service. Voiceover sends the script. You can pair Ollama with VoiceStudio to keep both local.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Captions with VoiceStudio</h2>
+      <p>Start Docker. Replace both placeholders including the angle brackets with a long random key and an absolute data folder path. For CPU use, remove <code>--gpus all</code>. Keep that flag for an NVIDIA GPU.</p>
+      <pre><code>docker run -d --name voicestudio --restart unless-stopped --gpus all -p 3000:3900 -e OMNIVOICE_API_KEY=&lt;a long random key you choose&gt; -v &lt;a folder for its data&gt;:/app/data ghcr.io/debpalash/voicestudio:latest</code></pre>
+      <p>Keep the completed command private. Check <a href="http://127.0.0.1:3000/health">VoiceStudio health</a> without a key.</p>
+      <p>In <a href="/ai#speech">AI → Speech</a>, select VoiceStudio, use <code>http://127.0.0.1:3000/v1</code> and enter the same API key. Leave the speech-to-text model at <code>whisper-1</code>. Save settings, then select Test speech. This checks the model list without generating audio.</p>
+      <p>Open a recording with speech in the editor, choose Auto captions and review the text and timing.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Captions with whisper.cpp</h2>
+      <p>Install whisper.cpp and download a compatible model. Choose whisper.cpp under AI → Speech. Enter the full paths to the whisper-cli executable and model file, then save. Use Auto captions in the editor. Audio stays on your computer.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Voiceover</h2>
+      <p>Choose a speech API with a voice model. For VoiceStudio, try <code>tts-1</code> and voice <code>alloy</code>. In the editor’s Music section, enter up to 4,000 characters and select Add voiceover. whisper.cpp only transcribes audio.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Create video</h2>
+      <p>Install Node.js and stay connected to the internet while HyperFrames renders. On <a href="/create">Create</a>, describe your video, choose its length and shape, then start creation. Your chat provider receives the prompt and video settings. Optional narration uses your speech API.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Updates</h2>
+      <p>Kinemara checks GitHub at startup at most once a day. Use Download in the update banner or dismiss it until the next version. Set <code>KINEMARA_NO_UPDATE_CHECK=1</code> before starting to disable checks.</p>
+    </section>
+    <section class="edit-panel">
+      <h2>Troubleshooting</h2>
+      <p><strong>Port in use?</strong> Kinemara tries the next port automatically. Use the address printed at startup.</p>
+      <p><strong>Windows SmartScreen warning?</strong> Check the download source and file name before opening the app. If you’re unsure, cancel and verify the release first.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Kinemara {{VERSION}}</span>
+    <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
+    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
+  </footer>
+
+  <script src="/auth.js"></script>
+</body>
+</html>

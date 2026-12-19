@@ -61,10 +61,11 @@ pub async fn start(
     if !source.is_file() {
         return Err(AppError::not_found("Not found"));
     }
-    let (cfg, key) = ai::provider(&st);
+    let (cfg, key) = ai::speech_provider(&st);
     let api_key = key.filter(|_| cfg.preset != "ollama");
     if api_key.is_none()
-        && !(std::path::Path::new(&cfg.whisper_cli).is_file()
+        && !(matches!(cfg.speech_preset.as_str(), "same" | "whisper")
+            && std::path::Path::new(&cfg.whisper_cli).is_file()
             && std::path::Path::new(&cfg.whisper_model).is_file())
     {
         return Err(AppError::new(
@@ -285,6 +286,9 @@ mod tests {
             200,
         )
         .await;
+        run_job(st).await
+    }
+    async fn run_job(st: &AppState) -> Value {
         let job = api(st, START, Some(json!({})), 202).await;
         let path = format!("transcribe/{}", job["job"].as_str().unwrap());
         for _ in 0..200 {
@@ -344,5 +348,120 @@ mod tests {
             api(&st, START, Some(json!({})), 503).await["error"],
             "Set up speech-to-text in AI settings"
         );
+    }
+    #[tokio::test]
+    async fn s1_legacy_and_private_key() {
+        let (_dir, st) = test_state(None);
+        std::fs::write(st.data.join("ai.json"), r#"{"chat_model":"legacy"}"#).unwrap();
+        let old = api(&st, "ai/settings", None, 200).await;
+        assert_eq!(old["chat_model"], "legacy");
+        assert_eq!(old["speech_preset"], "same");
+        api(&st, "ai/settings", Some(json!({"speech_key":SECRET})), 200).await;
+        let saved = api(&st, "ai/settings", None, 200).await;
+        assert_eq!(saved["has_speech_key"], true);
+        assert_eq!(saved["speech_base_url"], "http://127.0.0.1:3000/v1");
+        assert!(!std::fs::read_to_string(st.data.join("ai.json"))
+            .unwrap()
+            .contains(SECRET));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(st.data.join("ai-speech-key"))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
+        api(
+            &st,
+            "ai/settings",
+            Some(json!({"speech_base_url":format!("http://localhost/{SECRET}")})),
+            400,
+        )
+        .await;
+        api(&st, "ai/settings", Some(json!({"speech_key":""})), 200).await;
+        assert_eq!(
+            api(&st, "ai/settings", None, 200).await["has_speech_key"],
+            false
+        );
+    }
+
+    #[tokio::test]
+    async fn s1_whisper_blocks_voiceover() {
+        let (_dir, st) = test_state(None);
+        api(
+            &st,
+            "ai/settings",
+            Some(json!({"speech_preset":"whisper"})),
+            200,
+        )
+        .await;
+        let result = api(&st, "ai/speech", Some(json!({"text":"Hello"})), 503).await;
+        assert!(result["error"].as_str().unwrap().contains("speech API"));
+    }
+
+    #[tokio::test]
+    async fn s1_ollama_and_voicestudio() {
+        let (_dir, st) = fixture(true);
+        let chat = mock(Router::new().route(
+            "/v1/chat/completions",
+            post(|h: axum::http::HeaderMap| async move {
+                assert!(!h.contains_key("authorization"));
+                Json(json!({"choices":[{"message":{"content":"OK"}}]}))
+            }),
+        ))
+        .await;
+        let speech = mock(
+            Router::new()
+                .route(
+                    "/v1/models",
+                    get(|h: axum::http::HeaderMap| async move {
+                        assert!(h["authorization"] == format!("Bearer {SECRET}"));
+                        Json(json!({"data":[{"id":SECRET}]}))
+                    }),
+                )
+                .route(
+                    "/v1/audio/speech",
+                    post(
+                        |h: axum::http::HeaderMap, Json(v): Json<Value>| async move {
+                            assert!(h["authorization"] == format!("Bearer {SECRET}"));
+                            assert_eq!(v["voice"], "alloy");
+                            assert_eq!(v["model"], "tts-1");
+                            "audio"
+                        },
+                    ),
+                )
+                .route(
+                    "/v1/audio/transcriptions",
+                    post(
+                        |h: axum::http::HeaderMap, b: axum::body::Bytes| async move {
+                            assert!(h["authorization"] == format!("Bearer {SECRET}"));
+                            assert!(String::from_utf8_lossy(&b).contains("whisper-1"));
+                            Json(json!({"segments":[{"start":0,"end":0.2,"text":"Hi"}]}))
+                        },
+                    ),
+                ),
+        )
+        .await;
+        api(
+            &st,
+            "ai/settings",
+            Some(
+                json!({"preset":"ollama","base_url":chat,"key":"chat-only","chat_model":"local",
+            "speech_preset":"voicestudio","speech_base_url":speech,"speech_key":SECRET}),
+            ),
+            200,
+        )
+        .await;
+        assert_eq!(api(&st, "ai/test", Some(json!({})), 200).await["ok"], true);
+        assert_eq!(
+            api(&st, "ai/speech-test", Some(json!({})), 200).await["ok"],
+            true
+        );
+        api(&st, "ai/speech", Some(json!({"text":"Hello"})), 200).await;
+        assert_eq!(run_job(&st).await["segments"][0]["text"], "Hi");
     }
 }

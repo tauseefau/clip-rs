@@ -16,6 +16,7 @@
       <a href="/stitch">Stitch</a>
       <a href="/create">Create</a>
       <a href="/ai" aria-current="page">AI</a>
+      <a href="/help">Help</a>
     </nav>
   </div>
 
@@ -38,15 +39,38 @@
       <label>Chat model<input name="chat_model" list="models"></label>
       <datalist id="models"></datalist>
       <button type="button" class="btn" id="list">List models</button>
-      <label>Speech-to-text model<input name="stt_model"></label>
-      <label>Voice model<input name="tts_model"></label>
-      <label>Voice<input name="voice"></label>
-      <h2>Local transcription</h2>
-      <label>Whisper executable<input name="whisper_cli" placeholder="whisper-cli"></label>
-      <label>Whisper model file<input name="whisper_model"></label>
+      <h2 id="speech">Speech</h2>
+      <label for="speechPreset">Speech provider</label>
+      <select id="speechPreset" name="speech_preset">
+        <option value="same">Same as chat</option>
+        <option value="voicestudio">VoiceStudio</option>
+        <option value="whisper">whisper.cpp (local captions only)</option>
+        <option value="custom">Custom speech API</option>
+      </select>
+      <div class="speech-fields" id="sharedSpeech">
+        <label>Speech-to-text model<input name="stt_model"></label>
+        <label>Voice model<input name="tts_model"></label>
+        <label>Voice<input name="voice"></label>
+      </div>
+      <div class="speech-fields" id="separateSpeech" hidden>
+        <label>Speech base URL<input type="url" name="speech_base_url"></label>
+        <label>Speech API key<input type="password" id="speechSecret" autocomplete="new-password" placeholder="Leave blank to keep the current key"></label>
+        <p id="speechKeyStatus"></p>
+        <p>VoiceStudio and Custom share this key. KINEMARA_SPEECH_KEY overrides it.</p>
+        <label class="check"><input type="checkbox" id="speechClear"> Clear saved speech key on save</label>
+        <label>Speech-to-text model<input name="speech_stt_model"></label>
+        <label>Voice model<input name="speech_tts_model"></label>
+        <label>Voice<input name="speech_voice"></label>
+      </div>
+      <div class="speech-fields" id="localSpeech">
+        <h2>Local transcription</h2>
+        <label>Whisper executable<input name="whisper_cli" placeholder="whisper-cli"></label>
+        <label>Whisper model file<input name="whisper_model"></label>
+      </div>
       <div class="actions">
         <button class="btn primary" type="submit">Save settings</button>
         <button class="btn" type="button" id="test">Test connection</button>
+        <button class="btn" type="button" id="speechTest">Test speech</button>
       </div>
     </form>
     <p class="notice" role="status" id="status"></p>
@@ -56,6 +80,7 @@
     <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
     <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
   </footer>
+  <script src="/auth.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const form = $('settings');
@@ -72,6 +97,23 @@
       $('models').replaceChildren();
     };
     $('clear').onchange = () => { $('secret').disabled = $('clear').checked; };
+
+    function showSpeech() {
+      const preset = $('speechPreset').value;
+      const separate = ['voicestudio', 'custom'].includes(preset);
+      $('sharedSpeech').hidden = preset !== 'same';
+      $('separateSpeech').hidden = !separate;
+      form.elements.speech_base_url.required = separate;
+      $('localSpeech').hidden = separate;
+      $('speechTest').hidden = preset === 'whisper';
+    }
+    $('speechPreset').onchange = () => {
+      if ($('speechPreset').value === 'voicestudio') {
+        form.elements.speech_base_url.value = 'http://127.0.0.1:3000/v1';
+      }
+      showSpeech();
+    };
+    $('speechClear').onchange = () => { $('speechSecret').disabled = $('speechClear').checked; };
 
     async function api(path, body) {
       const response = await fetch('/api/ai/' + path, body === undefined ? {} : {
@@ -93,6 +135,7 @@
       }
     }
     function keyStatus(data) {
+      $('speechKeyStatus').textContent = data.has_speech_key ? 'Speech key saved or supplied by environment.' : 'No speech key configured.';
       $('keyStatus').textContent = data.has_key ? 'Key saved or supplied by environment.' : 'No key configured.';
     }
     form.onsubmit = event => {
@@ -101,7 +144,11 @@
         const data = Object.fromEntries(new FormData(form));
         if ($('clear').checked) data.key = '';
         else if ($('secret').value) data.key = $('secret').value;
+        if ($('speechClear').checked) data.speech_key = '';
+        else if ($('speechSecret').value) data.speech_key = $('speechSecret').value;
         keyStatus(await api('settings', data));
+        $('speechSecret').value = '';
+        $('speechSecret').disabled = $('speechClear').checked = false;
         $('secret').value = '';
         $('secret').disabled = $('clear').checked = dirty = false;
         return 'Settings saved.';
@@ -114,12 +161,14 @@
       return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
     }
     $('list').onclick = () => run(listModels);
+    $('speechTest').onclick = () => run(async () => dirty ? 'Save your settings first.' : (await api('speech-test', {})).detail);
     $('test').onclick = () => run(async () => dirty ? 'Save your settings first.' : (await api('test', {})).detail);
     run(async () => {
       const data = await api('settings');
       for (const field of form.elements) {
         if (field.name) field.value = data[field.name];
       }
+      showSpeech();
       keyStatus(data);
       if (data.preset === 'ollama') {
         form.inert = false;

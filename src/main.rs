@@ -451,6 +451,7 @@ fn page_for_path(pathname: &str) -> Option<&'static str> {
         "/stitch" => Some("/stitch.html"),
         "/create" => Some("/create.html"),
         "/ai" => Some("/ai.html"),
+        "/help" => Some("/help.html"),
         _ => {
             if let Some(id) = pathname.strip_prefix("/watch/") {
                 if valid_id(id) {
@@ -714,6 +715,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/update", get(update::check))
         .route("/api/ai/settings", get(ai::settings).post(ai::save))
         .route("/api/ai/test", post(ai::test_connection))
+        .route("/api/ai/speech-test", post(ai::speech_test))
         .route("/api/ai/models", get(ai::models))
         .route("/api/ai/speech", post(ai::save_speech))
         .route("/api/recordings", get(list_recordings).post(media::create_recording))
@@ -916,6 +918,12 @@ mod tests {
         let (_dir, state) = test_state(token);
         let req = req.body(Body::empty()).unwrap();
         build_router(state).oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn help_page_is_embedded() {
+        let req = Request::get("/help").header(header::HOST, "localhost:4321");
+        assert_eq!(status(req, None).await, StatusCode::OK);
     }
 
     fn post_request(path: &str, mime: &str) -> axum::http::request::Builder {

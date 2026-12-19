@@ -17,6 +17,11 @@ pub struct AiSettings {
     pub stt_model: String,
     pub tts_model: String,
     pub voice: String,
+    pub speech_preset: String,
+    pub speech_base_url: String,
+    pub speech_stt_model: String,
+    pub speech_tts_model: String,
+    pub speech_voice: String,
     pub whisper_cli: String,
     pub whisper_model: String,
 }
@@ -30,6 +35,11 @@ impl Default for AiSettings {
             stt_model: String::new(),
             tts_model: String::new(),
             voice: String::new(),
+            speech_preset: "same".into(),
+            speech_base_url: "http://127.0.0.1:3000/v1".into(),
+            speech_stt_model: "whisper-1".into(),
+            speech_tts_model: "tts-1".into(),
+            speech_voice: "alloy".into(),
             whisper_cli: "whisper-cli".into(),
             whisper_model: String::new(),
         }
@@ -47,8 +57,8 @@ fn nonempty(s: String) -> Option<String> {
     let s = s.trim();
     (!s.is_empty()).then(|| s.to_owned())
 }
-fn file_key(st: &AppState) -> Option<String> {
-    fs::read_to_string(st.data.join("ai-key"))
+fn file_key(st: &AppState, name: &str) -> Option<String> {
+    fs::read_to_string(st.data.join(name))
         .ok()
         .and_then(nonempty)
 }
@@ -58,13 +68,21 @@ pub fn key(st: &AppState) -> Option<String> {
         .ok()
         .and_then(nonempty)
         .or_else(|| std::env::var("CLIP_AI_KEY").ok().and_then(nonempty))
-        .or_else(|| file_key(st))
+        .or_else(|| file_key(st, "ai-key"))
+}
+
+fn speech_key(st: &AppState) -> Option<String> {
+    std::env::var("KINEMARA_SPEECH_KEY")
+        .ok()
+        .and_then(nonempty)
+        .or_else(|| file_key(st, "ai-speech-key"))
 }
 
 pub async fn settings(State(st): State<AppState>) -> Json<Value> {
     let _guard = st.ai_lock.lock().unwrap();
     let mut data = json!(load(&st));
     data["has_key"] = json!(key(&st).is_some());
+    data["has_speech_key"] = json!(speech_key(&st).is_some());
     Json(data)
 }
 
@@ -73,6 +91,7 @@ pub struct Update {
     #[serde(flatten)]
     settings: AiSettings,
     key: Option<String>,
+    speech_key: Option<String>,
 }
 
 fn write_file(st: &AppState, name: &str, bytes: &[u8]) -> AppResult<()> {
@@ -88,24 +107,9 @@ fn write_file(st: &AppState, name: &str, bytes: &[u8]) -> AppResult<()> {
     Ok(())
 }
 
-pub async fn save(
-    State(st): State<AppState>,
-    input: Result<Json<Update>, JsonRejection>,
-) -> AppResult<Json<Value>> {
-    let Json(Update {
-        mut settings,
-        key: new_key,
-    }) = input.map_err(|_| AppError::bad("Invalid AI settings"))?;
-    let _guard = st.ai_lock.lock().unwrap();
-    if !matches!(
-        settings.preset.as_str(),
-        "ollama" | "openai" | "openrouter" | "custom"
-    ) {
-        return Err(AppError::bad("Choose a provider"));
-    }
-    settings.base_url = settings.base_url.trim().trim_end_matches('/').into();
-    let url =
-        reqwest::Url::parse(&settings.base_url).map_err(|_| AppError::bad("Invalid base URL"))?;
+fn clean_url(base: &str) -> AppResult<String> {
+    let base = base.trim().trim_end_matches('/');
+    let url = reqwest::Url::parse(base).map_err(|_| AppError::bad("Invalid base URL"))?;
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
         || url.password().is_some()
@@ -116,11 +120,58 @@ pub async fn save(
             "Use an HTTP or HTTPS base URL without credentials, query or fragment",
         ));
     }
+    Ok(base.into())
+}
+
+fn save_key(st: &AppState, name: &str, new_key: Option<String>) -> AppResult<()> {
+    if let Some(value) = new_key {
+        if let Some(secret) = nonempty(value) {
+            write_file(st, name, secret.as_bytes())?;
+        } else if let Err(err) = fs::remove_file(st.data.join(name)) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                return Err(err.into());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn save(
+    State(st): State<AppState>,
+    input: Result<Json<Update>, JsonRejection>,
+) -> AppResult<Json<Value>> {
+    let Json(Update {
+        mut settings,
+        key: new_key,
+        speech_key: new_speech_key,
+    }) = input.map_err(|_| AppError::bad("Invalid AI settings"))?;
+    let _guard = st.ai_lock.lock().unwrap();
+    if !matches!(
+        settings.preset.as_str(),
+        "ollama" | "openai" | "openrouter" | "custom"
+    ) {
+        return Err(AppError::bad("Choose a provider"));
+    }
+    settings.base_url = clean_url(&settings.base_url)?;
+    match settings.speech_preset.as_str() {
+        "same" | "whisper" if settings.speech_base_url.trim().is_empty() => {}
+        "same" | "whisper" | "voicestudio" | "custom" => {
+            settings.speech_base_url = clean_url(&settings.speech_base_url)?;
+        }
+        _ => return Err(AppError::bad("Choose a speech provider")),
+    }
     let data = json!(settings);
-    let stored = file_key(&st);
-    for secret in [key(&st), stored, new_key.clone().and_then(nonempty)]
-        .into_iter()
-        .flatten()
+    let stored = file_key(&st, "ai-key");
+    for secret in [
+        key(&st),
+        stored,
+        speech_key(&st),
+        file_key(&st, "ai-speech-key"),
+        new_speech_key.clone().and_then(nonempty),
+        new_key.clone().and_then(nonempty),
+    ]
+    .into_iter()
+    .flatten()
     {
         if data
             .as_object()
@@ -131,17 +182,12 @@ pub async fn save(
             return Err(AppError::bad("Keep credentials in the API key field only"));
         }
     }
-    if let Some(value) = new_key {
-        if let Some(secret) = nonempty(value) {
-            write_file(&st, "ai-key", secret.as_bytes())?;
-        } else if let Err(err) = fs::remove_file(st.data.join("ai-key")) {
-            if err.kind() != std::io::ErrorKind::NotFound {
-                return Err(err.into());
-            }
-        }
-    }
+    save_key(&st, "ai-key", new_key)?;
+    save_key(&st, "ai-speech-key", new_speech_key)?;
     write_file(&st, "ai.json", data.to_string().as_bytes())?;
-    Ok(Json(json!({"ok":true,"has_key":key(&st).is_some()})))
+    Ok(Json(
+        json!({"ok":true,"has_key":key(&st).is_some(),"has_speech_key":speech_key(&st).is_some()}),
+    ))
 }
 
 fn provider_error(detail: &str) -> AppError {
@@ -160,6 +206,46 @@ fn transport(err: reqwest::Error) -> AppError {
 pub(crate) fn provider(st: &AppState) -> (AiSettings, Option<String>) {
     let _guard = st.ai_lock.lock().unwrap();
     (load(st), key(st))
+}
+
+pub(crate) fn speech_provider(st: &AppState) -> (AiSettings, Option<String>) {
+    let _guard = st.ai_lock.lock().unwrap();
+    let mut cfg = load(st);
+    match cfg.speech_preset.as_str() {
+        "same" => return (cfg, key(st)),
+        "whisper" => return (cfg, None),
+        _ => {}
+    }
+    cfg.preset = cfg.speech_preset.clone();
+    cfg.base_url = cfg.speech_base_url.clone();
+    cfg.stt_model = cfg.speech_stt_model.clone();
+    cfg.tts_model = cfg.speech_tts_model.clone();
+    cfg.voice = cfg.speech_voice.clone();
+    (cfg, speech_key(st))
+}
+
+pub async fn speech_test(State(st): State<AppState>) -> (StatusCode, Json<Value>) {
+    let (cfg, secret) = speech_provider(&st);
+    if cfg.speech_preset == "whisper" || cfg.preset == "ollama" || secret.is_none() {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(
+                json!({"ok":false,"detail":"Choose a speech API and set its key to test the connection."}),
+            ),
+        );
+    }
+    match request(cfg, secret.as_deref(), None, 10)
+        .await
+        .and_then(|v| model_list(&v).map(|_| ()))
+    {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(
+                json!({"ok":true,"detail":"Connected to the speech API. No audio was generated."}),
+            ),
+        ),
+        Err(err) => (err.status, Json(json!({"ok":false,"detail":err.message}))),
+    }
 }
 
 async fn request(
@@ -190,7 +276,11 @@ pub(crate) async fn send(
     seconds: u64,
     build: impl FnOnce(&reqwest::Client, &AiSettings) -> AppResult<reqwest::RequestBuilder>,
 ) -> AppResult<Value> {
-    response(cfg, secret, seconds, build).await?.json().await.map_err(transport)
+    response(cfg, secret, seconds, build)
+        .await?
+        .json()
+        .await
+        .map_err(transport)
 }
 
 async fn response(
@@ -251,15 +341,20 @@ pub async fn test_connection(State(st): State<AppState>) -> (StatusCode, Json<Va
     }
 }
 
+fn model_list(result: &Value) -> AppResult<&[Value]> {
+    result["data"]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| provider_error("Missing model list from AI provider"))
+}
+
 pub async fn models(State(st): State<AppState>) -> AppResult<Json<Vec<String>>> {
     let (cfg, secret, stored) = {
         let _guard = st.ai_lock.lock().unwrap();
-        (load(&st), key(&st), file_key(&st))
+        (load(&st), key(&st), file_key(&st, "ai-key"))
     };
     let result = request(cfg, secret.as_deref(), None, 10).await?;
-    let list = result["data"]
-        .as_array()
-        .ok_or_else(|| provider_error("Missing model list from AI provider"))?;
+    let list = model_list(&result)?;
 
     Ok(Json(
         list.iter()
@@ -269,6 +364,7 @@ pub async fn models(State(st): State<AppState>) -> AppResult<Json<Vec<String>>> 
             .collect(),
     ))
 }
+
 #[derive(Deserialize)]
 pub struct EditRequest {
     instruction: String,
@@ -390,7 +486,13 @@ pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult
     if text.trim().is_empty() || text.chars().count() > 4000 {
         return Err(AppError::bad("Enter 1 to 4000 characters for voiceover"));
     }
-    let (cfg, secret) = provider(st);
+    let (cfg, secret) = speech_provider(st);
+    if cfg.speech_preset == "whisper" {
+        return Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Voiceover needs a speech API. whisper.cpp supports captions only.",
+        ));
+    }
     if cfg.preset == "ollama" || secret.is_none() {
         return Err(AppError::new(
             StatusCode::SERVICE_UNAVAILABLE,
