@@ -16,11 +16,11 @@ Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/clip-r
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Windows x64 | [`clip-0.1.0-windows-x64-setup.exe`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
-| Windows x64 | [`clip-0.1.0-windows-x64-portable.zip`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-windows-x64-portable.zip) | Unzip and run `clip.exe`. |
-| Linux x64 | [`clip-0.1.0-linux-x64`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/clip-0.1.0-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
+| Windows x64 | [`clip-0.1.1-windows-x64-setup.exe`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.1/clip-0.1.1-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
+| Windows x64 | [`clip-0.1.1-windows-x64-portable.zip`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.1/clip-0.1.1-windows-x64-portable.zip) | Unzip and run `clip.exe`. |
+| Linux x64 | [`clip-0.1.1-linux-x64`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.1/clip-0.1.1-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
 
-Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.0/SHA256SUMS.txt).
+Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.1/SHA256SUMS.txt).
 
 Windows builds are not code-signed, so SmartScreen may show a warning the first time: choose
 **More info → Run anyway**.
@@ -47,8 +47,8 @@ Not included in this build (the UI button and API jobs return a clear error):
 
 ## Run on Windows (prebuilt)
 
-1. Download either the **installer** (`clip-0.1.0-windows-x64-setup.exe`) or the **portable zip**
-   (`clip-0.1.0-windows-x64-portable.zip`).
+1. Download either the **installer** (`clip-0.1.1-windows-x64-setup.exe`) or the **portable zip**
+   (`clip-0.1.1-windows-x64-portable.zip`).
 2. Installer: run it (no admin rights needed, installs per-user). It is branded with the diyyourdata
    logo, shows the Clip version and [diyyourdata.com](https://diyyourdata.com), and includes bug-report
    contact details (`tauseef@diyyourdata.com`). Then launch **Clip** from the Start Menu or Desktop.
