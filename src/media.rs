@@ -532,3 +532,22 @@ pub async fn get_recording_json(st: &AppState, id: &str) -> AppResult<Response> 
     }
     Ok(Json(value).into_response())
 }
+
+pub async fn import_mp4(st: &AppState, path: &Path, title: &str) -> AppResult<Recording> {
+    let duration = probe_upload(st, path).await?;
+    let id = Uuid::new_v4().to_string();
+    let file = st.media.join(format!("{id}.webm"));
+    let temp = tempfile::Builder::new().suffix(".webm").tempfile_in(&st.media)?;
+    let args = ["-y", "-i", &path.to_string_lossy(), "-c:v", "libvpx-vp9", "-deadline",
+        "realtime", "-cpu-used", "6", "-row-mt", "1", "-crf", "28", "-b:v", "0",
+        "-c:a", "libopus", &temp.path().to_string_lossy()].map(String::from);
+    run(&st.ffmpeg, &args, None).await.ok_or_else(|| AppError::bad("Could not import video"))?;
+    let size = temp.as_file().metadata()?.len() as i64;
+    temp.persist(&file).map_err(|e| e.error)?;
+    if let Err(err) = st.insert_recording(&id, &clean_title(title), now_ms(), duration, size,
+        "video/webm", None, None, None) {
+        let _ = tokio::fs::remove_file(file).await;
+        return Err(err);
+    }
+    st.get_recording(&id)
+}

@@ -14,6 +14,7 @@
       <a href="/">Record</a>
       <a href="/library">Library</a>
       <a href="/stitch">Stitch</a>
+      <a href="/create">Create</a>
       <a href="/ai">AI</a>
     </nav>
   </div>
@@ -254,6 +255,12 @@
 
       <section class="edit-panel" aria-labelledby="musicHeading">
         <h2 id="musicHeading">Music</h2>
+        <label for="speechText">Voiceover script</label>
+        <textarea id="speechText" maxlength="4000" rows="3"></textarea>
+        <div class="edit-row">
+          <button class="btn" type="button" id="addSpeech">Add voiceover</button>
+          <a href="/ai">AI settings</a>
+        </div>
         <div class="edit-row">
           <label for="musicFile">Upload</label>
           <input id="musicFile" type="file" accept=".mp3,.m4a,.wav,.ogg,audio/*">
@@ -1342,6 +1349,17 @@
     $('addCaption').addEventListener('click', addCaption);
     $('captionRows').addEventListener('click', onCaptionClick);
     $('captionRows').addEventListener('input', drawCaption);
+    $('addSpeech').addEventListener('click', guarded(async () => {
+      $('addSpeech').disabled = true;
+      try {
+        const { id } = await request('/api/ai/speech', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: $('speechText').value }),
+        });
+        await loadMusic(id);
+        $('musicTrack').dispatchEvent(new Event('change', { bubbles: true }));
+      } finally { $('addSpeech').disabled = false; }
+    }));
     $('musicFile').addEventListener('change', guarded(uploadMusic));
     $('musicRemove').addEventListener('click', guarded(removeMusic));
     $('musicTrack').addEventListener('change', (event) => { $('musicRemove').disabled = !event.target.value; });

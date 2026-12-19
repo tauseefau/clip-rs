@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create · Clip</title>
+  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/">Clip</a>
+    <nav aria-label="Main">
+      <a href="/">Record</a>
+      <a href="/library">Library</a>
+      <a href="/stitch">Stitch</a>
+      <a href="/create" aria-current="page">Create</a>
+      <a href="/ai">AI</a>
+    </nav>
+  </div>
+
+  <main>
+    <h1 class="page-title">Create a video</h1>
+    <form id="creator" class="edit-panel">
+      <label>Describe your title cards
+        <textarea id="prompt" rows="5" required style="display:block;width:100%" placeholder="Introduce a field guide to the night sky"></textarea>
+      </label>
+      <div class="edit-row">
+        <label>Seconds <input id="seconds" type="number" min="5" max="120" value="10" required></label>
+        <label>Aspect <select id="aspect"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
+        <label><input type="checkbox" id="voiceover"> Include voiceover</label>
+      </div>
+      <button class="btn primary" id="submit" disabled>Create video</button>
+      <p role="status" id="status">Checking HyperFrames…</p>
+      <a id="watch" hidden>Watch video</a>
+      <a href="/ai">AI settings</a>
+    </form>
+  </main>
+  <script src="/auth.js"></script>
+  <script type="module">
+    const $ = id => document.getElementById(id);
+    const status = $('status');
+    async function request(path, options) {
+      const response = await fetch('/api/create' + path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+    $('creator').onsubmit = async event => {
+      event.preventDefault();
+      $('submit').disabled = true;
+      $('watch').hidden = true;
+      status.textContent = 'Writing scenes…';
+      try {
+        const {job} = await request('', {
+          method:'POST', headers:{'content-type':'application/json'},
+          body:JSON.stringify({prompt:$('prompt').value, seconds:$('seconds').valueAsNumber,
+            aspect:$('aspect').value, voiceover:$('voiceover').checked})
+        });
+        status.textContent = 'Rendering and importing…';
+        while (true) {
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          const result = await request('/' + job);
+          if (result.state === 'error') throw new Error(result.error);
+          if (result.state === 'done') {
+            status.textContent = 'Saved to your library.';
+            $('watch').href = '/watch/' + result.recording_id;
+            $('watch').hidden = false;
+            break;
+          }
+        }
+      } catch (error) { status.textContent = error.message; }
+      finally { $('submit').disabled = false; }
+    };
+    try {
+      const {available, detail} = await request('/available');
+      status.textContent = detail;
+      $('submit').disabled = !available;
+    } catch (error) { status.textContent = error.message; }
+  </script>
+</body>
+</html>

@@ -189,6 +189,15 @@ pub(crate) async fn send(
     seconds: u64,
     build: impl FnOnce(&reqwest::Client, &AiSettings) -> AppResult<reqwest::RequestBuilder>,
 ) -> AppResult<Value> {
+    response(cfg, secret, seconds, build).await?.json().await.map_err(transport)
+}
+
+async fn response(
+    cfg: AiSettings,
+    secret: Option<&str>,
+    seconds: u64,
+    build: impl FnOnce(&reqwest::Client, &AiSettings) -> AppResult<reqwest::RequestBuilder>,
+) -> AppResult<reqwest::Response> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(seconds))
@@ -205,7 +214,7 @@ pub(crate) async fn send(
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(provider_error(
             "Provider refused access. Check your API key.",
         )),
-        status if status.is_success() => response.json().await.map_err(transport),
+        status if status.is_success() => Ok(response),
         _ => Err(provider_error(
             "Provider rejected the request. Check the base URL and model.",
         )),
@@ -368,4 +377,78 @@ mod tests {
     async fn no_ai_set_up_is_503_with_help(){
         assert!(ask("",false,503).await["error"].as_str().unwrap().contains("/ai"));
     }
+}
+
+#[derive(Deserialize)]
+pub struct SpeechRequest {
+    text: String,
+    voice: Option<String>,
+}
+
+pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult<Vec<u8>> {
+    if text.trim().is_empty() || text.chars().count() > 4000 {
+        return Err(AppError::bad("Enter 1 to 4000 characters for voiceover"));
+    }
+    let (cfg, secret) = provider(st);
+    if cfg.preset == "ollama" || secret.is_none() {
+        return Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Voiceover needs an API provider",
+        ));
+    }
+    if cfg.tts_model.trim().is_empty() {
+        return Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Choose a voice model in AI settings",
+        ));
+    }
+    let mut res = response(cfg, secret.as_deref(), 120, |client, cfg| {
+        let voice = voice.filter(|v| !v.trim().is_empty()).unwrap_or(&cfg.voice);
+        let voice = if voice.trim().is_empty() {
+            "alloy"
+        } else {
+            voice
+        };
+        Ok(client
+            .post(format!("{}/audio/speech", cfg.base_url))
+            .json(&json!({
+                "input":text,"voice":voice,"model":cfg.tts_model,"response_format":"mp3"
+            })))
+    })
+    .await?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(transport)? {
+        if bytes.len() + chunk.len() > crate::state::MAX_MUSIC {
+            return Err(provider_error("Voiceover exceeds 20 MB"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() || secret.is_some_and(|k| bytes.windows(k.len()).any(|w| w == k.as_bytes()))
+    {
+        return Err(provider_error("Invalid speech response"));
+    }
+    Ok(bytes)
+}
+
+pub async fn save_speech(
+    State(st): State<AppState>,
+    Json(input): Json<SpeechRequest>,
+) -> AppResult<Json<Value>> {
+    let bytes = speech(&st, &input.text, input.voice.as_deref()).await?;
+    let row = crate::state::MusicRow {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: format!(
+            "Voiceover · {}",
+            input.text.trim().chars().take(48).collect::<String>()
+        ),
+        ext: "mp3".into(),
+        size: bytes.len() as i64,
+    };
+    let path = st.music.join(format!("{}.mp3", row.id));
+    tokio::fs::write(&path, bytes).await?;
+    if let Err(err) = st.music_insert(&row) {
+        let _ = tokio::fs::remove_file(path).await;
+        return Err(err);
+    }
+    Ok(Json(json!({"id":row.id,"name":row.name,"size":row.size})))
 }

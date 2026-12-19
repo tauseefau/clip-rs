@@ -1,3 +1,4 @@
+mod create;
 mod transcribe;
 mod ai;
 #[cfg(test)]
@@ -427,6 +428,7 @@ fn page_for_path(pathname: &str) -> Option<&'static str> {
         "/" => Some("/index.html"),
         "/library" => Some("/library.html"),
         "/stitch" => Some("/stitch.html"),
+        "/create" => Some("/create.html"),
         "/ai" => Some("/ai.html"),
         _ => {
             if let Some(id) = pathname.strip_prefix("/watch/") {
@@ -691,6 +693,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/ai/settings", get(ai::settings).post(ai::save))
         .route("/api/ai/test", post(ai::test_connection))
         .route("/api/ai/models", get(ai::models))
+        .route("/api/ai/speech", post(ai::save_speech))
         .route("/api/recordings", get(list_recordings).post(media::create_recording))
         .route(
             "/api/recordings/{id}",
@@ -707,6 +710,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/recordings/{id}/metadata.json", get(metadata_json))
         .route("/api/recordings/{id}/metadata.txt", get(metadata_txt))
         .route("/api/recordings/{id}/package.zip", get(render::serve_package))
+        .route("/api/create/available", get(create::available))
+        .route("/api/create", post(create::start))
+        .route("/api/create/{job}", get(create::status))
         .route("/api/stitch", post(render::stitch))
         .route(
             "/api/brand/watermark",
@@ -804,6 +810,7 @@ async fn main() {
         ffmpeg,
         ffprobe,
         token: token.clone(),
+        creations: Mutex::new(HashMap::new()),
         transcripts: Mutex::new(HashMap::new()),
         jobs: Mutex::new(HashMap::new()),
         waveforms: Mutex::new(HashMap::new()),
@@ -874,6 +881,7 @@ mod tests {
             ffmpeg: "ffmpeg".into(),
             ffprobe: "ffprobe".into(),
             token: token.map(str::to_owned),
+            creations: Mutex::new(HashMap::new()),
             transcripts: Mutex::new(HashMap::new()),
             jobs: Mutex::new(HashMap::new()),
             waveforms: Mutex::new(HashMap::new()),

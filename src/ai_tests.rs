@@ -132,3 +132,49 @@ async fn slow_provider_times_out() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn ollama_has_no_voiceover() {
+    let (_dir, st) = test_state(None);
+    let res = api(&st, "speech", Some(json!({"text":"hello"})), 503).await;
+    assert_eq!(res["error"], "Voiceover needs an API provider");
+}
+#[tokio::test]
+async fn text_too_long_400() {
+    let (_dir, st) = test_state(None);
+    api(&st, "speech", Some(json!({"text":"x".repeat(4001)})), 400).await;
+}
+#[tokio::test]
+async fn speech_saved_to_music_library() {
+    let (_dir, st) = test_state(None);
+    let url = mock(Router::new().route(
+        "/v1/audio/speech",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(body["voice"], "nova");
+            assert_eq!(body["model"], "tts");
+            assert_eq!(body["input"], "hello");
+            "ID3demo"
+        }),
+    ))
+    .await;
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"custom","base_url":url,"tts_model":"tts","key":SECRET})),
+        200,
+    )
+    .await;
+    let row = api(
+        &st,
+        "speech",
+        Some(json!({"text":"hello","voice":"nova"})),
+        200,
+    )
+    .await;
+    let saved = st.music_list().unwrap().pop().unwrap();
+    assert_eq!(row, json!({"id":saved.id,"name":saved.name,"size":7}));
+    assert_eq!(
+        std::fs::read(st.music.join(format!("{}.mp3", saved.id))).unwrap(),
+        b"ID3demo"
+    );
+}
