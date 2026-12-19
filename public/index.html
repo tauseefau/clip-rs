@@ -103,7 +103,7 @@
     <p id="annotateHint" class="muted" hidden style="margin-top:8px"></p>
 
     <section id="controls" class="controls" aria-label="Scene and look" hidden>
-      <div class="control-row" role="group" aria-labelledby="drawLabel">
+      <div id="drawRow" class="control-row" role="group" aria-labelledby="drawLabel">
         <span id="drawLabel" class="control-label">Draw</span>
         <button class="btn" type="button" data-tool="highlight" aria-pressed="false" aria-keyshortcuts="H">Highlight</button>
         <button class="btn" type="button" data-tool="arrow" aria-pressed="false" aria-keyshortcuts="R">Arrow</button>
@@ -188,12 +188,15 @@
     <button id="startBtn" class="btn primary" type="button">Start recording</button>
     <button id="pauseBtn" class="btn" type="button" hidden>Pause</button>
     <button id="stopBtn" class="btn primary" type="button" hidden>Stop</button>
+    <button id="popBtn" class="btn" type="button" hidden title="Open a small window that stays on top of your other apps, with the preview and drawing tools">Pop out</button>
     <button id="cancelBtn" class="btn" type="button">Cancel</button>
   </div>
 
   <script src="/auth.js"></script>
   <script type="module">
-    const $ = (id) => document.getElementById(id);
+    // Falls back to the pop-out window, which holds the draw tools and recorder bar while it is open.
+    const $ = (id) => document.getElementById(id) ?? pop?.win.document.getElementById(id);
+    const $$ = (sel) => [...document.querySelectorAll(sel), ...(pop?.win.document.querySelectorAll(sel) ?? [])];
     const BUBBLE = 180;
     const INSET = 16;
     const FPS = 30;
@@ -232,6 +235,7 @@
     let nextStep = 1;
     // Live zoom: cur eases toward target every frame; fx/fy (0..1) is where the view sits, following the mouse.
     const zoom = { target: 1, cur: 1, fx: 0.5, fy: 0.5 };
+    let pop = null; // the pop-out window, see popOut()
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -239,25 +243,25 @@
     ctx.imageSmoothingQuality = 'high'; // 4K screen → 1080p canvas must not alias text
     $('stage').prepend(canvas);
 
-    canvas.addEventListener('mousedown', (event) => {
+    function onCanvasDown(event) {
       if (!annotateMode) return;
       const c = canvasCoords(event);
       endTyping();
       if (annotateMode === 'text' || annotateMode === 'note') {
         typing = { type: annotateMode, x: c.x, y: c.y, text: '', color: inkColor, at: performance.now() };
         annotations.push(typing);
-        document.activeElement?.blur(); // keystrokes must reach the document handler, not a focused button
+        event.currentTarget.ownerDocument.activeElement?.blur(); // keystrokes must reach the document handler, not a focused button
       } else if (annotateMode === 'step') {
         annotations.push({ type: 'step', x: c.x, y: c.y, n: nextStep++, color: inkColor, at: performance.now() });
       } else {
         drawing = { type: annotateMode, x1: c.x, y1: c.y, x2: c.x, y2: c.y, color: inkColor, pts: [[c.x, c.y]] };
       }
       event.preventDefault();
-    });
-    canvas.addEventListener('mousemove', (event) => {
+    }
+    function onCanvasMove(event) {
       // The zoomed view follows the mouse, but holds still while a tool is active so strokes don't slide.
       if (!annotateMode || zoom.target === 1) {
-        const rect = canvas.getBoundingClientRect();
+        const rect = event.currentTarget.getBoundingClientRect();
         zoom.fx = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
         zoom.fy = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
       }
@@ -266,20 +270,27 @@
       drawing.x2 = c.x;
       drawing.y2 = c.y;
       if (drawing.type === 'pen') drawing.pts.push([c.x, c.y]);
-    });
-    window.addEventListener('mouseup', () => {
+    }
+    function endStroke() {
       if (!drawing) return;
       const moved = drawing.type === 'pen'
         ? drawing.pts.length > 2
         : Math.hypot(drawing.x2 - drawing.x1, drawing.y2 - drawing.y1) > 4;
       if (moved) annotations.push({ ...drawing, at: performance.now() });
       drawing = null;
-    });
-    canvas.addEventListener('wheel', (event) => {
+    }
+    function onCanvasWheel(event) {
       if (zoom.target === 1) return;
       zoom.target = Math.min(5, Math.max(1.25, zoom.target * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
       event.preventDefault();
-    }, { passive: false });
+    }
+    function listenPointer(target) {
+      target.addEventListener('mousedown', onCanvasDown);
+      target.addEventListener('mousemove', onCanvasMove);
+      target.addEventListener('wheel', onCanvasWheel, { passive: false });
+    }
+    listenPointer(canvas);
+    window.addEventListener('mouseup', endStroke);
     const bubblePos = { fx: 1, fy: 1 }; // 0..1 across the area the bubble can occupy
     let session = null;
     let pendingUpload = null;
@@ -501,12 +512,12 @@
     function setAnnotateMode(mode) {
       endTyping();
       annotateMode = (annotateMode === mode) ? null : mode;
-      canvas.style.cursor = !annotateMode ? '' : (annotateMode === 'text' || annotateMode === 'note') ? 'text' : 'crosshair';
+      if (pop) pop.mirror.style.cursor = canvas.style.cursor = !annotateMode ? '' : (annotateMode === 'text' || annotateMode === 'note') ? 'text' : 'crosshair';
       const handle = $('handle');
       if (handle) handle.style.pointerEvents = annotateMode ? 'none' : '';
       $('annotateHint').hidden = !annotateMode;
       $('annotateHint').textContent = annotateMode ? `${HINTS[annotateMode]} Ctrl+Z undo, C clear, Esc exit.` : '';
-      for (const button of document.querySelectorAll('[data-tool]')) {
+      for (const button of $$('[data-tool]')) {
         button.setAttribute('aria-pressed', String(button.dataset.tool === annotateMode));
       }
     }
@@ -522,7 +533,7 @@
 
     // Mouse position in content pixels: what is under the cursor, whatever the zoom.
     function canvasCoords(event) {
-      const rect = canvas.getBoundingClientRect();
+      const rect = event.currentTarget.getBoundingClientRect(); // the main canvas or the pop-out mirror
       const { tx, ty } = zoomOffset();
       return { x: ((event.clientX - rect.left) * (canvas.width / rect.width) - tx) / zoom.cur,
                y: ((event.clientY - rect.top) * (canvas.height / rect.height) - ty) / zoom.cur };
@@ -712,13 +723,13 @@
     }
 
     function press(selector, active) {
-      for (const button of document.querySelectorAll(selector)) button.setAttribute('aria-pressed', String(button === active));
+      for (const button of $$(selector)) button.setAttribute('aria-pressed', String(button === active));
     }
 
     function fireIcon(kind) {
       if (session?.recorder?.state !== 'recording') return;
       session.icons.push({ kind, at: elapsed() });
-      const button = document.querySelector(`[data-icon="${kind}"]`);
+      const [button] = $$(`[data-icon="${kind}"]`);
       button.setAttribute('aria-pressed', 'true');
       setTimeout(() => button.setAttribute('aria-pressed', 'false'), ICON_MS);
     }
@@ -734,6 +745,7 @@
       if (!session) return; // a message can still be queued after the worker is terminated
       updateMeter();
       drawFrame(); // also in setup, so the preview is the canvas before recording starts
+      if (pop) pop.ctx.drawImage(canvas, 0, 0, pop.mirror.width, pop.mirror.height);
       if (session.recorder) $('time').textContent = formatTime(elapsed());
     }
 
@@ -746,6 +758,7 @@
       setAnnotateMode(null);
       clearMarks();
       setZoom(false);
+      if (pop) pop.win.close();
       session = null;
       setView('idle');
     }
@@ -1069,8 +1082,8 @@
     for (const button of document.querySelectorAll('[data-icon]')) {
       button.addEventListener('click', () => fireIcon(button.dataset.icon));
     }
-    document.addEventListener('keydown', (event) => {
-      if (event.target.matches('input, select, textarea')) return;
+    function onKey(event) {
+      if (event.target.matches?.('input, select, textarea')) return;
       // shortcut: reads keydown, so IME input (CJK, some Indic layouts) can't be typed; move to a hidden <input> if needed.
       if (typing) { // every key is text until Esc
         if (event.key === 'Escape') endTyping();
@@ -1094,7 +1107,42 @@
       const kind = ICON_KEYS[key];
       if (!kind) return;
       fireIcon(kind);
-    });
+    }
+    document.addEventListener('keydown', onKey);
+
+    // Pop out: an always-on-top window (Chrome/Edge Document Picture-in-Picture) with a live mirror
+    // of the preview, the draw tools and the recorder bar, so you can work in another app and still
+    // draw, zoom and stop. The real canvas and videos stay here, so the recording is never disturbed.
+    async function popOut() {
+      if (pop) { pop.win.close(); return; }
+      const win = await documentPictureInPicture.requestWindow({ width: 720, height: 560 });
+      for (const link of document.querySelectorAll('link[rel="stylesheet"]')) win.document.head.append(link.cloneNode());
+      win.document.title = 'Kinemara';
+      win.document.body.className = 'pip-body';
+      const mirror = win.document.createElement('canvas');
+      mirror.className = 'pip-mirror';
+      mirror.width = Math.min(canvas.width, 1280);
+      mirror.height = Math.round(mirror.width * canvas.height / canvas.width);
+      mirror.style.cursor = canvas.style.cursor;
+      mirror.style.setProperty('--ar', canvas.width / canvas.height);
+      listenPointer(mirror);
+      const moved = [$('annotateHint'), $('drawRow'), $('bar')];
+      const homes = moved.map((el) => [el, el.parentNode, el.nextSibling]);
+      win.document.body.append(mirror, ...moved);
+      win.document.addEventListener('keydown', onKey);
+      win.addEventListener('mouseup', endStroke);
+      pop = { win, mirror, ctx: mirror.getContext('2d') };
+      $('popBtn').textContent = 'Back to tab';
+      win.addEventListener('pagehide', () => {
+        for (const [el, parent, next] of homes.reverse()) parent.insertBefore(el, next);
+        pop = null;
+        $('popBtn').textContent = 'Pop out';
+      });
+    }
+    if ('documentPictureInPicture' in window) {
+      $('popBtn').hidden = false;
+      $('popBtn').addEventListener('click', popOut);
+    }
     for (const button of document.querySelectorAll('[data-tool]')) {
       button.addEventListener('click', () => setAnnotateMode(button.dataset.tool));
     }
