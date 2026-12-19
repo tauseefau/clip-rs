@@ -87,6 +87,7 @@ pub struct MusicRow {
 pub struct AppState(pub Arc<Inner>);
 
 pub struct Inner {
+    pub port: u16,
     pub media: PathBuf,
     pub tmp: PathBuf,
     pub music: PathBuf,

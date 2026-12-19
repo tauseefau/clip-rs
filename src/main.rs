@@ -333,6 +333,11 @@ fn encode_uri_component(value: &str) -> String {
 }
 
 async fn security(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    let host = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if host != format!("127.0.0.1:{}", st.port) && host != format!("localhost:{}", st.port) {
+        return AppError::new(StatusCode::FORBIDDEN, "Wrong host").into_response();
+    }
+
     let mut set_cookie = false;
     if let Some(token) = st.token.as_deref() {
         let from_query = query_token(req.uri()).map(|candidate| token_eq(&candidate, token)).unwrap_or(false);
@@ -365,6 +370,24 @@ async fn security(State(st): State<AppState>, req: Request, next: Next) -> Respo
             .unwrap_or(false);
         if cross_site {
             return AppError::new(StatusCode::FORBIDDEN, "Cross-site request").into_response();
+        }
+    }
+
+    if req.method() == Method::POST {
+        let mime = req.headers().get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(';').next())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let valid = match req.uri().path() {
+            "/api/recordings" => mime.strip_prefix("video/").is_some_and(|s| !s.is_empty()),
+            "/api/brand/watermark" => mime.strip_prefix("image/").is_some_and(|s| !s.is_empty()),
+            "/api/brand/music" => mime.strip_prefix("audio/").is_some_and(|s| !s.is_empty()),
+            _ => mime == "application/json",
+        };
+        if !valid {
+            return AppError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Unsupported media type").into_response();
         }
     }
 
@@ -661,6 +684,43 @@ fn open_browser(url: &str) {
     }
 }
 
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/recordings", get(list_recordings).post(media::create_recording))
+        .route(
+            "/api/recordings/{id}",
+            get(recording_detail)
+                .patch(rename_recording)
+                .delete(delete_recording),
+        )
+        .route("/api/recordings/{id}/comments", post(add_comment))
+        .route("/api/recordings/{id}/render", post(render::start_render))
+        .route("/api/renders/{id}", get(render::get_render_job).delete(render::cancel_render_job))
+        .route("/api/recordings/{id}/silence", get(render::detect_silence))
+        .route("/api/recordings/{id}/captions.srt", get(render::serve_srt))
+        .route("/api/recordings/{id}/thumbnail.jpg", get(youtube_thumbnail))
+        .route("/api/recordings/{id}/metadata.json", get(metadata_json))
+        .route("/api/recordings/{id}/metadata.txt", get(metadata_txt))
+        .route("/api/recordings/{id}/package.zip", get(render::serve_package))
+        .route("/api/stitch", post(render::stitch))
+        .route(
+            "/api/brand/watermark",
+            get(media::serve_watermark)
+                .post(media::save_watermark)
+                .delete(media::delete_watermark),
+        )
+        .route("/api/brand/music", get(media::list_music).post(media::save_music))
+        .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
+        .route("/api/recordings/{id}/transcribe", post(transcribe_stub))
+        .route("/api/recordings/{id}/transcript", get(transcribe_stub))
+        .route("/api/transcribe/{id}", get(transcribe_stub))
+        .route("/media/{file}", get(serve_media))
+        .fallback(fallback)
+        .layer(middleware::from_fn_with_state(state.clone(), security))
+        .with_state(state)
+}
+
 #[tokio::main]
 async fn main() {
     let opts = match parse_args() {
@@ -728,6 +788,7 @@ async fn main() {
     };
 
     let inner = Inner {
+        port: actual_port,
         media: media_dir,
         tmp: tmp_dir,
         music: music_dir,
@@ -742,40 +803,7 @@ async fn main() {
     };
     let state = AppState(Arc::new(inner));
 
-    let app = Router::new()
-        .route("/api/health", get(health))
-        .route("/api/recordings", get(list_recordings).post(media::create_recording))
-        .route(
-            "/api/recordings/{id}",
-            get(recording_detail)
-                .patch(rename_recording)
-                .delete(delete_recording),
-        )
-        .route("/api/recordings/{id}/comments", post(add_comment))
-        .route("/api/recordings/{id}/render", post(render::start_render))
-        .route("/api/renders/{id}", get(render::get_render_job).delete(render::cancel_render_job))
-        .route("/api/recordings/{id}/silence", get(render::detect_silence))
-        .route("/api/recordings/{id}/captions.srt", get(render::serve_srt))
-        .route("/api/recordings/{id}/thumbnail.jpg", get(youtube_thumbnail))
-        .route("/api/recordings/{id}/metadata.json", get(metadata_json))
-        .route("/api/recordings/{id}/metadata.txt", get(metadata_txt))
-        .route("/api/recordings/{id}/package.zip", get(render::serve_package))
-        .route("/api/stitch", post(render::stitch))
-        .route(
-            "/api/brand/watermark",
-            get(media::serve_watermark)
-                .post(media::save_watermark)
-                .delete(media::delete_watermark),
-        )
-        .route("/api/brand/music", get(media::list_music).post(media::save_music))
-        .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
-        .route("/api/recordings/{id}/transcribe", post(transcribe_stub))
-        .route("/api/recordings/{id}/transcript", get(transcribe_stub))
-        .route("/api/transcribe/{id}", get(transcribe_stub))
-        .route("/media/{file}", get(serve_media))
-        .fallback(fallback)
-        .layer(middleware::from_fn_with_state(state.clone(), security))
-        .with_state(state.clone());
+    let app = build_router(state.clone());
 
     let base_url = format!("http://127.0.0.1:{actual_port}");
     let open_url = match &token {
@@ -814,5 +842,90 @@ async fn main() {
     }
     if !state.jobs.lock().unwrap().is_empty() {
         tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use tower::ServiceExt;
+
+    pub(crate) fn test_state(token: Option<&str>) -> (tempfile::TempDir, AppState) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let state = AppState(Arc::new(Inner {
+            port: 4321,
+            media: root.into(),
+            tmp: root.into(),
+            music: root.into(),
+            watermark: root.join("watermark.png"),
+            db: Mutex::new(init_db(&root.join("clip.db")).unwrap()),
+            ffmpeg: "ffmpeg".into(),
+            ffprobe: "ffprobe".into(),
+            token: token.map(str::to_owned),
+            jobs: Mutex::new(HashMap::new()),
+            waveforms: Mutex::new(HashMap::new()),
+            building: Mutex::new(HashMap::new()),
+        }));
+        (dir, state)
+    }
+
+    async fn status(req: axum::http::request::Builder, token: Option<&str>) -> StatusCode {
+        let (_dir, state) = test_state(token);
+        let req = req.body(Body::empty()).unwrap();
+        build_router(state).oneshot(req).await.unwrap().status()
+    }
+
+    fn post_request(path: &str, mime: &str) -> axum::http::request::Builder {
+        axum::http::Request::post(path)
+            .header(header::HOST, "localhost:4321")
+            .header(header::CONTENT_TYPE, mime)
+    }
+
+    #[tokio::test]
+    async fn host_other_than_localhost_is_refused() {
+        for host in ["evil.example:4321", "localhost:1234"] {
+            let req = axum::http::Request::get("/api/recordings").header(header::HOST, host);
+            assert_eq!(status(req, None).await, StatusCode::FORBIDDEN);
+        }
+    }
+
+    #[tokio::test]
+    async fn localhost_hosts_are_allowed() {
+        for host in ["127.0.0.1:4321", "localhost:4321"] {
+            let req = axum::http::Request::get("/api/recordings").header(header::HOST, host);
+            assert_eq!(status(req, None).await, StatusCode::OK);
+        }
+    }
+
+    #[tokio::test]
+    async fn post_without_json_is_415() {
+        let req = post_request("/api/stitch", "text/plain");
+        assert_eq!(status(req, None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[tokio::test]
+    async fn uploads_keep_their_media_types() {
+        for (path, mime) in [
+            ("/api/recordings", "video/webm"),
+            ("/api/brand/watermark", "image/png"),
+            ("/api/brand/music", "audio/mpeg"),
+        ] {
+            assert_ne!(status(post_request(path, mime), None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+            assert_eq!(status(post_request(path, "text/plain"), None).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        }
+    }
+
+    #[tokio::test]
+    async fn cross_site_post_is_403() {
+        let req = post_request("/api/stitch", "application/json").header("sec-fetch-site", "cross-site");
+        assert_eq!(status(req, None).await, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn wrong_token_is_401() {
+        let req = post_request("/api/stitch", "application/json").header("x-clip-token", "wrong");
+        assert_eq!(status(req, Some("expected")).await, StatusCode::UNAUTHORIZED);
     }
 }
