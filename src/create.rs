@@ -114,6 +114,9 @@ section div{{width:80%;overflow-wrap:anywhere}}h1{{font-size:{size}px;margin:0;l
         )
     }
 }
+// Windows ships npx as a batch file, which CreateProcess only finds by its full name.
+const NPX: &str = if cfg!(windows) { "npx.cmd" } else { "npx" };
+
 fn command(name: &str, path: &OsStr) -> Command {
     let mut cmd = Command::new(name);
     cmd.env("PATH", path)
@@ -133,12 +136,12 @@ async fn check(path: &OsStr) -> Result<(), &'static str> {
             "Install Node.js to enable Create",
         ),
         (
-            "npx",
+            NPX,
             &["--yes", "hyperframes", "--version"][..],
             "Check npx and HyperFrames installation",
         ),
     ] {
-        if !matches!(timeout(Duration::from_secs(60),command(name,path).args(args).status()).await,Ok(Ok(s)) if s.success())
+        if !matches!(timeout(Duration::from_secs(300),command(name,path).args(args).status()).await,Ok(Ok(s)) if s.success())
         {
             return Err(msg);
         }
@@ -149,15 +152,21 @@ fn path() -> std::ffi::OsString {
     std::env::var_os("PATH").unwrap_or_default()
 }
 async fn tools() -> Result<(), &'static str> {
-    static CACHE: OnceCell<Result<(), &str>> = OnceCell::const_new();
-    *CACHE.get_or_init(|| async { check(&path()).await }).await
+    // Remember only success: a slow first `npx` download must not switch Create off until restart.
+    static READY: OnceCell<()> = OnceCell::const_new();
+    if READY.initialized() {
+        return Ok(());
+    }
+    check(&path()).await?;
+    let _ = READY.set(());
+    Ok(())
 }
 pub async fn available() -> Json<Value> {
     let result = tools().await;
     Json(json!({"available":result.is_ok(),"detail":result.err().unwrap_or("HyperFrames ready")}))
 }
 async fn render(dir: &Path, path: &OsStr, limit: Duration) -> AppResult<()> {
-    let mut cmd = command("npx", path);
+    let mut cmd = command(NPX, path);
     cmd.args(["--yes", "hyperframes", "render"])
         .arg(dir)
         .arg("-o")
