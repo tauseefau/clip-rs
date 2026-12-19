@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Cross-compiles Clip for Windows x64 from Linux and assembles:
-#   dist/clip-<version>-windows-x64-portable.zip
-#   dist/clip-<version>-windows-x64-setup.exe   (when NSIS is available)
+# Cross-compiles Kinemara for Windows x64 from Linux and assembles:
+#   dist/kinemara-<version>-windows-x64-portable.zip
+#   dist/kinemara-<version>-windows-x64-setup.exe   (when NSIS is available)
 #
 # Requirements:
 #   rustup target add x86_64-pc-windows-gnu
@@ -25,9 +25,9 @@ DIST="$ROOT/dist"
 CACHE="$ROOT/.cache"
 FFDIR="$CACHE/ffmpeg-win"
 FFMPEG_URL="https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-STAGE="$DIST/windows/Clip"
-PORTABLE="$DIST/clip-${VERSION}-windows-x64-portable.zip"
-INSTALLER="$DIST/clip-${VERSION}-windows-x64-setup.exe"
+STAGE="$DIST/windows/Kinemara"
+PORTABLE="$DIST/kinemara-${VERSION}-windows-x64-portable.zip"
+INSTALLER="$DIST/kinemara-${VERSION}-windows-x64-setup.exe"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -40,10 +40,10 @@ if command -v rustup >/dev/null 2>&1; then
     || die "Rust target x86_64-pc-windows-gnu is not installed (run: rustup target add x86_64-pc-windows-gnu)"
 fi
 
-echo "==> Building clip.exe (release, x86_64-pc-windows-gnu)"
+echo "==> Building kinemara.exe (release, x86_64-pc-windows-gnu)"
 cargo zigbuild --release --target x86_64-pc-windows-gnu
-CLIP_EXE="$ROOT/target/x86_64-pc-windows-gnu/release/clip.exe"
-[ -f "$CLIP_EXE" ] || die "build finished without $CLIP_EXE"
+KINEMARA_EXE="$ROOT/target/x86_64-pc-windows-gnu/release/kinemara.exe"
+[ -f "$KINEMARA_EXE" ] || die "build finished without $KINEMARA_EXE"
 
 # --- Windows ffmpeg/ffprobe -------------------------------------------------
 if [ ! -f "$FFDIR/ffmpeg.exe" ] || [ ! -f "$FFDIR/ffprobe.exe" ]; then
@@ -85,11 +85,11 @@ fi
 echo "==> Staging $STAGE"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-cp "$CLIP_EXE" "$STAGE/clip.exe"
+cp "$KINEMARA_EXE" "$STAGE/kinemara.exe"
 cp "$FFDIR/ffmpeg.exe" "$FFDIR/ffprobe.exe" "$STAGE/"
 cp "$ROOT/packaging/windows/README.txt" "$STAGE/README.txt"
 sed -i "s/{{VERSION}}/$VERSION/g" "$STAGE/README.txt"
-cp "$ROOT/packaging/windows/assets/clip.ico" "$STAGE/clip.ico"
+cp "$ROOT/packaging/windows/assets/kinemara.ico" "$STAGE/kinemara.ico"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
 if [ -f "$FFDIR/LICENSE-ffmpeg.txt" ]; then
   cp "$FFDIR/LICENSE-ffmpeg.txt" "$STAGE/LICENSE-ffmpeg.txt"
@@ -120,7 +120,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for base, _dirs, files in os.walk(stage):
         for name in sorted(files):
             path = os.path.join(base, name)
-            arc = os.path.join("Clip", os.path.relpath(path, stage))
+            arc = os.path.join("Kinemara", os.path.relpath(path, stage))
             z.write(path, arc)
 PY
 echo "    $PORTABLE"

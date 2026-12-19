@@ -53,22 +53,22 @@ struct Options {
 
 fn usage() -> String {
     format!(
-        "Clip {VERSION} — local screen recorder and video editor for creators\n\
+        "Kinemara — free screen recorder & video editor\nVersion {VERSION}\n\
 \n\
 USAGE:\n\
-    clip [OPTIONS]\n\
+    kinemara [OPTIONS]\n\
 \n\
 OPTIONS:\n\
     --port <PORT>     Port to listen on (default: {DEFAULT_PORT}; uses the next free port if busy)\n\
     --data <DIR>      Folder for recordings, brand assets and the database\n\
                       (default: OS application-data folder)\n\
-    --token <TOKEN>   Require a token to open the app (env: CLIP_TOKEN)\n\
+    --token <TOKEN>   Require a token to open the app (env: KINEMARA_TOKEN)\n\
     --no-open         Do not open the browser automatically\n\
     -h, --help        Show this help\n\
     -V, --version     Show the version\n\
 \n\
 ENVIRONMENT:\n\
-    CLIP_DATA, CLIP_TOKEN, PORT, FFMPEG, FFPROBE\n\
+    KINEMARA_DATA, KINEMARA_TOKEN, KINEMARA_AI_KEY, PORT, FFMPEG, FFPROBE\n\
 \n\
 The app listens on 127.0.0.1 only. Close the console window or press Ctrl+C to quit.\n"
     )
@@ -107,7 +107,7 @@ fn parse_args() -> Result<Options, String> {
                 std::process::exit(0);
             }
             "-V" | "--version" => {
-                println!("clip {VERSION}");
+                println!("Kinemara {VERSION}");
                 std::process::exit(0);
             }
             "--no-open" => {
@@ -164,40 +164,60 @@ fn expand_tilde(path: PathBuf) -> PathBuf {
     path
 }
 
+fn data_folder(base: PathBuf, old: &str, new: &str) -> PathBuf {
+    let legacy = base.join(old);
+    if legacy.is_dir() {
+        legacy
+    } else {
+        base.join(new)
+    }
+}
+
+#[test]
+fn data_folder_prefers_existing_recordings() {
+    for (old, new) in [("Clip", "Kinemara"), ("clip", "kinemara")] {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        assert_eq!(data_folder(base.into(), old, new), base.join(new));
+        std::fs::create_dir(base.join(new)).unwrap();
+        std::fs::create_dir(base.join(old)).unwrap();
+        assert_eq!(data_folder(base.into(), old, new), base.join(old));
+    }
+}
+
 fn default_data_dir() -> PathBuf {
     #[cfg(windows)]
     {
         if let Some(dir) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
-            return PathBuf::from(dir).join("Clip");
+            return data_folder(PathBuf::from(dir), "Clip", "Kinemara");
         }
         if let Some(profile) = std::env::var_os("USERPROFILE") {
-            return PathBuf::from(profile).join("AppData").join("Local").join("Clip");
+            return data_folder(PathBuf::from(profile).join("AppData").join("Local"), "Clip", "Kinemara");
         }
     }
     #[cfg(target_os = "macos")]
     {
         if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home)
+            return data_folder(PathBuf::from(home)
                 .join("Library")
-                .join("Application Support")
-                .join("Clip");
+                .join("Application Support"), "Clip", "Kinemara");
         }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-            return PathBuf::from(xdg).join("clip");
+            return data_folder(PathBuf::from(xdg), "clip", "kinemara");
         }
         if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(".local").join("share").join("clip");
+            return data_folder(PathBuf::from(home).join(".local").join("share"), "clip", "kinemara");
         }
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            return dir.join("clip-data");
+            return data_folder(dir.into(), "clip-data", "kinemara-data");
         }
     }
-    PathBuf::from("clip-data")
+    data_folder(PathBuf::new(), "clip-data", "kinemara-data")
 }
 
 fn env_non_empty(key: &str) -> Option<String> {
@@ -356,7 +376,7 @@ async fn security(State(st): State<AppState>, req: Request, next: Next) -> Respo
         if !from_query && !from_header && !from_cookie {
             return AppError::new(
                 StatusCode::UNAUTHORIZED,
-                "Missing or wrong token. Open this server once with ?token=<CLIP_TOKEN>.",
+                "Missing or wrong token. Open this server once with ?token=<KINEMARA_TOKEN>.",
             )
             .into_response();
         }
@@ -737,7 +757,7 @@ async fn main() {
     let opts = match parse_args() {
         Ok(opts) => opts,
         Err(message) => {
-            eprintln!("clip: {message}\n\n{}", usage());
+            eprintln!("kinemara: {message}\n\n{}", usage());
             std::process::exit(2);
         }
     };
@@ -745,7 +765,7 @@ async fn main() {
     let data = opts
         .data
         .clone()
-        .or_else(|| env_non_empty("CLIP_DATA").map(PathBuf::from))
+        .or_else(|| env_non_empty("KINEMARA_DATA").or_else(|| env_non_empty("CLIP_DATA")).map(PathBuf::from))
         .map(expand_tilde)
         .unwrap_or_else(default_data_dir);
 
@@ -758,20 +778,20 @@ async fn main() {
 
     for dir in [&data, &media_dir, &tmp_dir, &brand_dir, &music_dir, &fonts_dir] {
         if let Err(err) = std::fs::create_dir_all(dir) {
-            eprintln!("clip: cannot create data folder {}: {err}", dir.display());
-            eprintln!("Choose another folder with --data <DIR> or CLIP_DATA.");
+            eprintln!("kinemara: cannot create data folder {}: {err}", dir.display());
+            eprintln!("Choose another folder with --data <DIR> or KINEMARA_DATA.");
             std::process::exit(1);
         }
     }
     if let Err(err) = extract_fonts(&fonts_dir) {
-        eprintln!("clip: warning: could not write fonts to {}: {err}", fonts_dir.display());
+        eprintln!("kinemara: warning: could not write fonts to {}: {err}", fonts_dir.display());
     }
 
     let db_path = data.join("clip.db");
     let db = match init_db(&db_path) {
         Ok(conn) => conn,
         Err(err) => {
-            eprintln!("clip: cannot open database {}: {err}", db_path.display());
+            eprintln!("kinemara: cannot open database {}: {err}", db_path.display());
             std::process::exit(1);
         }
     };
@@ -784,13 +804,13 @@ async fn main() {
     let token = opts
         .token
         .clone()
-        .or_else(|| env_non_empty("CLIP_TOKEN"));
+        .or_else(|| env_non_empty("KINEMARA_TOKEN").or_else(|| env_non_empty("CLIP_TOKEN")));
     let port = opts.port.or_else(|| env_non_empty("PORT").and_then(|v| v.parse::<u16>().ok()));
 
     let (listener, actual_port) = match bind_listener(port, opts.port_from_cli).await {
         Ok(pair) => pair,
         Err(err) => {
-            eprintln!("clip: cannot listen on 127.0.0.1:{}: {err}", port.unwrap_or(DEFAULT_PORT));
+            eprintln!("kinemara: cannot listen on 127.0.0.1:{}: {err}", port.unwrap_or(DEFAULT_PORT));
             if opts.port_from_cli {
                 eprintln!("Close the program using that port or choose another one with --port <PORT>.");
             }
@@ -826,7 +846,7 @@ async fn main() {
         None => format!("{base_url}/"),
     };
 
-    println!("Clip {VERSION}");
+    println!("Kinemara {VERSION}");
     println!("  Open:    {base_url}");
     println!("  Data:    {}", data.display());
     println!("  ffmpeg:  {}{}", state.ffmpeg.display(), if ffmpeg_ok { "" } else { "  (not working)" });
@@ -834,11 +854,11 @@ async fn main() {
     if token.is_some() {
         println!("  Token:   required (the browser link includes it once)");
     }
-    println!("Keep this window open while you use Clip. Press Ctrl+C to quit.");
+    println!("Keep this window open while you use Kinemara. Press Ctrl+C to quit.");
     if !ffmpeg_ok || !ffprobe_ok {
         eprintln!();
         eprintln!("Warning: ffmpeg and ffprobe must be available to import and render videos.");
-        eprintln!("Put ffmpeg.exe and ffprobe.exe next to clip.exe, or set FFMPEG and FFPROBE.");
+        eprintln!("Put ffmpeg.exe and ffprobe.exe next to kinemara.exe, or set FFMPEG and FFPROBE.");
     }
 
     if !opts.no_open {
@@ -847,7 +867,7 @@ async fn main() {
 
     let serve = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
     if let Err(err) = serve.await {
-        eprintln!("clip: server error: {err}");
+        eprintln!("kinemara: server error: {err}");
     }
 
     // Stop any running render so ffmpeg does not outlive the server.

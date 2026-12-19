@@ -1,8 +1,8 @@
 [package]
-name = "clip"
-version = "0.1.2"
+name = "kinemara"
+version = "0.2.0"
 edition = "2021"
-description = "Self-hosted screen recorder and video editor for creators — local Rust build"
+description = "Kinemara — free screen recorder & video editor"
 license = "MIT"
 
 [dependencies]

@@ -117,6 +117,7 @@ section div{{width:80%;overflow-wrap:anywhere}}h1{{font-size:{size}px;margin:0;l
 fn command(name: &str, path: &OsStr) -> Command {
     let mut cmd = Command::new(name);
     cmd.env("PATH", path)
+        .env_remove("KINEMARA_AI_KEY")
         .env_remove("CLIP_AI_KEY")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

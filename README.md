@@ -1,26 +1,18 @@
-# Clip (Rust)
+# Kinemara — free screen recorder & video editor
 
-A free, self-hosted screen recorder and video editor for creators — packaged as a single native
-binary so it can be installed and run on a PC without Node.js, Docker or a separate ffmpeg install.
-
-This is a Rust port of [Clip](https://github.com/tauseefau/clip): the original browser frontend
-(recorder, library, watch/comments, editor, stitch) is embedded in the binary, and the Node/ffmpeg
-backend is reimplemented in Rust. Recording and editing still happen in your browser; the app itself
-is a local server on `127.0.0.1` that opens your default browser automatically.
-
-Everything runs on your own computer: no account, no subscription, no cloud.
+Record and edit in your browser. Kinemara runs a local server on `127.0.0.1` and opens your default browser automatically. Local recording requires no account or subscription.
 
 ## Download and install
 
-Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/clip-rs/releases/latest):
+Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/kinemara/releases/latest):
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Windows x64 | [`clip-0.1.2-windows-x64-setup.exe`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.2/clip-0.1.2-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
-| Windows x64 | [`clip-0.1.2-windows-x64-portable.zip`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.2/clip-0.1.2-windows-x64-portable.zip) | Unzip and run `clip.exe`. |
-| Linux x64 | [`clip-0.1.2-linux-x64`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.2/clip-0.1.2-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
+| Windows x64 | [`kinemara-0.2.0-windows-x64-setup.exe`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
+| Windows x64 | [`kinemara-0.2.0-windows-x64-portable.zip`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-windows-x64-portable.zip) | Unzip and run `kinemara.exe`. |
+| Linux x64 | [`kinemara-0.2.0-linux-x64`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
 
-Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/clip-rs/releases/download/v0.1.2/SHA256SUMS.txt).
+Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/kinemara/releases/latest/download/SHA256SUMS.txt).
 
 Windows builds are not code-signed, so SmartScreen may show a warning the first time: choose
 **More info → Run anyway**.
@@ -40,25 +32,32 @@ Windows builds are not code-signed, so SmartScreen may show a warning the first 
 - **Stitch** — join two or more recordings into one clip.
 - **Brand assets** — one shared watermark and music library.
 
-Not included in this build (the UI button and API jobs return a clear error):
+## Why Kinemara?
 
-- Automatic captions / speech-to-text (VoiceStudio).
-- The `bin/clip` CLI and `bin/clip-mcp` MCP server.
+*Kinema* is Greek for motion, the word that gave us “cinema”. The ending echoes *camera*, and the camera’s story runs through Cairo a thousand years ago. There, Ibn al-Haytham sat in a darkened room and watched light through a tiny hole paint an upside-down picture of the world on the wall. He wrote it up in his *Book of Optics*, building on the Greek optics of Euclid and Ptolemy and testing every claim by experiment. That dark room, the camera obscura, is the ancestor of every camera, including the one in your laptop. **Kinemara: moving pictures, from the first camera to yours.**
+
+## AI features (optional)
+
+Open AI settings at `/ai` to choose Ollama (free and local), OpenAI, OpenRouter or a custom provider. Your key stays on your PC in a user-only file in the data folder. You can also set `KINEMARA_AI_KEY` to override the saved key.
+
+- **Auto-captions** use your provider’s speech-to-text service or whisper.cpp. For local captions, install `whisper-cli` and set the model file in AI settings.
+- **Ask AI** in the editor previews an edit before you render.
+- **Create video** at `/create` needs Node.js and internet access while rendering with `npx hyperframes`. Voiceover requires an API provider. Ollama does not support voiceover.
 
 ## Run on Windows (prebuilt)
 
-1. Download either the **installer** (`clip-0.1.2-windows-x64-setup.exe`) or the **portable zip**
-   (`clip-0.1.2-windows-x64-portable.zip`).
-2. Installer: run it (no admin rights needed, installs per-user). It is branded with the diyyourdata
-   logo, shows the Clip version and [diyyourdata.com](https://diyyourdata.com), and includes bug-report
-   contact details (`tauseef@diyyourdata.com`). Then launch **Clip** from the Start Menu or Desktop.
-   Portable: unzip the folder anywhere and run `clip.exe`.
+1. Download either the **installer** (`kinemara-0.2.0-windows-x64-setup.exe`) or the **portable zip**
+   (`kinemara-0.2.0-windows-x64-portable.zip`).
+2. Installer: run it (no admin rights needed, installs per-user). It is branded with the Kinemara
+   logo, shows the Kinemara version and [diyyourdata.com](https://diyyourdata.com), and includes bug-report
+   contact details (`tauseef@diyyourdata.com`). Then launch **Kinemara** from the Start Menu or Desktop.
+   Portable: unzip the folder anywhere and run `kinemara.exe`.
 3. Your default browser opens `http://127.0.0.1:3001`. Keep the console window open while you use
-   Clip; close it (or press Ctrl+C) to quit.
+   Kinemara; close it (or press Ctrl+C) to quit.
 
-`ffmpeg.exe` and `ffprobe.exe` are bundled next to `clip.exe`; keep them together.
+`ffmpeg.exe` and `ffprobe.exe` are bundled next to `kinemara.exe`; keep them together.
 
-- Data lives in `%LOCALAPPDATA%\Clip` (recordings, brand assets and `clip.db`). Uninstalling does not
+- Existing users keep `%LOCALAPPDATA%\Clip`. New data lives in `%LOCALAPPDATA%\Kinemara` (recordings, brand assets and `clip.db`). Uninstalling does not
   delete your recordings.
 - The build is not code-signed, so Windows SmartScreen may show a warning: choose **More info →
   Run anyway**.
@@ -67,11 +66,11 @@ Not included in this build (the UI button and API jobs return a clear error):
 ### Command line options
 
 ```
-clip [OPTIONS]
+kinemara [OPTIONS]
 
   --port <PORT>     Port to listen on (default: 3001; uses the next free port if busy)
   --data <DIR>      Folder for recordings, brand assets and the database
-  --token <TOKEN>   Require a token to open the app (env: CLIP_TOKEN)
+  --token <TOKEN>   Require a token to open the app (env: KINEMARA_TOKEN)
   --no-open         Do not open the browser automatically
   --ffmpeg <PATH>   Use a specific ffmpeg executable
   --ffprobe <PATH>  Use a specific ffprobe executable
@@ -79,17 +78,17 @@ clip [OPTIONS]
   -V, --version     Show the version
 ```
 
-Environment variables: `CLIP_DATA`, `CLIP_TOKEN`, `PORT`, `FFMPEG`, `FFPROBE`.
+Environment variables: `KINEMARA_DATA`, `KINEMARA_TOKEN`, `PORT`, `FFMPEG`, `FFPROBE`.
 
 Notes:
 
-- Use `--port` if you want a specific port; without it Clip starts at 3001 and tries the next free
-  ports when 3001 is taken (for example by another Clip instance).
-- `--token` (or `CLIP_TOKEN`) protects the local server. The browser link opened by Clip includes
+- Use `--port` if you want a specific port; without it Kinemara starts at 3001 and tries the next free
+  ports when 3001 is taken (for example by another Kinemara instance).
+- `--token` (or `KINEMARA_TOKEN`) protects the local server. The browser link opened by Kinemara includes
   the token once and stores it in a cookie/localStorage for later requests. Requests may also send
   `x-clip-token` or `?token=`.
 - `ffmpeg`/`ffprobe` are resolved from `--ffmpeg`/`FFMPEG` (or `--ffprobe`/`FFPROBE`), then next to
-  the executable, then from `PATH`. If they are missing, Clip still starts and shows a warning;
+  the executable, then from `PATH`. If they are missing, Kinemara still starts and shows a warning;
   recording works but importing/rendering fails.
 
 ## Build from source
@@ -101,7 +100,7 @@ development. Fonts (`fonts/`) and the web UI (`public/`) are compiled into the b
 
 ```sh
 ./scripts/build-linux.sh
-# binary: target/release/clip
+# binary: target/release/kinemara
 ```
 
 ### Windows cross-compile from Linux
@@ -115,11 +114,11 @@ cargo install cargo-zigbuild
 ./scripts/build-windows.sh
 ```
 
-`build-windows.sh` compiles `clip.exe`, downloads the Windows ffmpeg essentials build if it is not
+`build-windows.sh` compiles `kinemara.exe`, downloads the Windows ffmpeg essentials build if it is not
 already cached, and produces in `dist/`:
 
-- `clip-<version>-windows-x64-portable.zip` — unzip and run `clip.exe`
-- `clip-<version>-windows-x64-setup.exe` — per-user NSIS installer (needs `makensis`; the script
+- `kinemara-<version>-windows-x64-portable.zip` — unzip and run `kinemara.exe`
+- `kinemara-<version>-windows-x64-setup.exe` — per-user NSIS installer (needs `makensis`; the script
   fetches an unpacked NSIS into `.tools/` when one is not installed)
 
 ## Data folder
@@ -134,12 +133,14 @@ already cached, and produces in `dist/`:
   fonts/               DejaVu fonts extracted from the binary
 ```
 
-Default data folders: `%LOCALAPPDATA%\Clip` (Windows), `~/Library/Application Support/Clip` (macOS),
-`$XDG_DATA_HOME/clip` or `~/.local/share/clip` (Linux). Override with `--data` or `CLIP_DATA`.
+Kinemara keeps using an existing `Clip` folder on Windows or macOS, or `clip` on Linux, even if both folders exist. The legacy variables `CLIP_DATA`, `CLIP_TOKEN` and `CLIP_AI_KEY` work as fallbacks for their `KINEMARA_` equivalents.
+
+Default data folders: `%LOCALAPPDATA%\Kinemara` (Windows), `~/Library/Application Support/Kinemara` (macOS),
+`$XDG_DATA_HOME/kinemara` or `~/.local/share/kinemara` (Linux). Override with `--data` or `KINEMARA_DATA`.
 
 ## API
 
-The HTTP API matches the original Clip server on `127.0.0.1` (default port 3001):
+The HTTP API matches the local Kinemara server on `127.0.0.1` (default port 3001):
 
 - `GET /api/health`
 - `GET|POST /api/recordings`; `GET|PATCH|DELETE /api/recordings/{id}`
@@ -154,15 +155,12 @@ The HTTP API matches the original Clip server on `127.0.0.1` (default port 3001)
 - `GET|POST|DELETE /api/brand/watermark`
 - `GET|POST /api/brand/music`; `GET|DELETE /api/brand/music/{id}`
 - `GET /media/{id}.webm|.mp4|.jpg`
-- Transcription endpoints return `503 {"error":"Auto-captions are not included in this build"}`.
 
 ## Differences from the original Node build
 
 - Packaged as a single executable with the frontend and fonts embedded; data is stored in the OS
   app-data folder instead of the repo's `data/` folder.
 - Opens the default browser on launch (disable with `--no-open`).
-- Auto-captions/transcription, the CLI and the MCP server are not part of this build; the editor
-  hides the auto-captions button.
 - FFmpeg filter graphs, validation messages, JSON error bodies and status codes otherwise follow
   the Node server, including `trim/atrim` + `concat` cuts, two-pass `loudnorm` at −14 LUFS,
   sidechain ducking, and DejaVu fonts rendered from `data/fonts`.
@@ -170,10 +168,10 @@ The HTTP API matches the original Clip server on `127.0.0.1` (default port 3001)
 ## Website and bug reports
 
 - Website: [diyyourdata.com](https://diyyourdata.com)
-- Report a bug: [tauseef@diyyourdata.com](mailto:tauseef@diyyourdata.com?subject=Clip%20bug%20report)
+- Report a bug: [tauseef@diyyourdata.com](mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report)
 
 The app footer, the Windows installer (welcome/finish pages, header, window title and shortcuts), and
-the uninstall entry all show the Clip version and link back to diyyourdata.com. Installer artwork lives
+the uninstall entry all show the Kinemara version and link back to diyyourdata.com. Installer artwork lives
 in `packaging/windows/assets/` and can be regenerated with
 `uv run --with pillow python3 packaging/windows/assets/make-brand-assets.py`.
 

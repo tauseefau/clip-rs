@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Watch · Clip</title>
-  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
+  <title>Watch · Kinemara</title>
+  <link rel="icon" href="/kinemara-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div class="topbar">
-    <a class="brand" href="/">Clip</a>
+    <a class="brand" href="/">Kinemara</a>
     <nav aria-label="Main">
       <a href="/">Record</a>
       <a href="/library">Library</a>
@@ -70,9 +70,9 @@
   </main>
 
   <footer class="site-footer">
-    <span>Clip {{VERSION}}</span>
+    <span>Kinemara {{VERSION}}</span>
     <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
-    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Clip%20bug%20report">tauseef@diyyourdata.com</a></span>
+    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
   </footer>
 
   <script src="/auth.js"></script>
@@ -146,7 +146,7 @@
     }
 
     function render(recording) {
-      document.title = `${recording.title} · Clip`;
+      document.title = `${recording.title} · Kinemara`;
       $('title').value = recording.title;
       const date = new Date(recording.created_at).toLocaleString();
       $('meta').textContent = `${date} · ${formatTime(recording.duration_ms)}`;
@@ -170,7 +170,7 @@
       try {
         const updated = await request(api, sendJson('PATCH', { title: $('title').value }));
         $('title').value = updated.title;
-        document.title = `${updated.title} · Clip`;
+        document.title = `${updated.title} · Kinemara`;
         $('download').download = `${updated.title}.mp4`;
       } catch (err) {
         showError(`Could not save the title: ${err.message}`);

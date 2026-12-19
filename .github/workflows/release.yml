@@ -39,9 +39,9 @@ jobs:
       - name: Write checksums
         run: |
           cd dist
-          sha256sum clip-*-linux-x64 \
-                    clip-*-windows-x64-portable.zip \
-                    clip-*-windows-x64-setup.exe > SHA256SUMS.txt
+          sha256sum kinemara-*-linux-x64 \
+                    kinemara-*-windows-x64-portable.zip \
+                    kinemara-*-windows-x64-setup.exe > SHA256SUMS.txt
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -49,7 +49,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/clip-*-linux-x64
-            dist/clip-*-windows-x64-portable.zip
-            dist/clip-*-windows-x64-setup.exe
+            dist/kinemara-*-linux-x64
+            dist/kinemara-*-windows-x64-portable.zip
+            dist/kinemara-*-windows-x64-setup.exe
             dist/SHA256SUMS.txt

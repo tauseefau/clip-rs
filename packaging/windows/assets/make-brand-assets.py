@@ -5,12 +5,12 @@ Usage (needs Pillow):
     uv run --with pillow python3 packaging/windows/assets/make-brand-assets.py
 
 Inputs:
-    logo-mark-512.png       official diyyourdata mark
+    kinemara-mark-512.png       Kinemara mark
     logo-horizontal-dark.png  official diyyourdata wordmark (dark background)
     SpaceGrotesk.ttf        Space Grotesk variable font (SIL OFL)
 
 Outputs:
-    clip.ico                multi-size app / installer / shortcut icon
+    kinemara.ico                multi-size app / installer / shortcut icon
     installer-welcome.bmp   NSIS welcome/finish panel, 164x314
     installer-header.bmp    NSIS header strip, 150x57
 """
@@ -49,10 +49,10 @@ def fit_rgba(path, width):
     return img.resize((width, height), Image.LANCZOS)
 
 
-# 1. Multi-size app icon from the official diyyourdata mark
-mark = Image.open(os.path.join(ASSETS, "logo-mark-512.png")).convert("RGBA")
+# 1. Multi-size app icon from the Kinemara mark
+mark = Image.open(os.path.join(ASSETS, "kinemara-mark-512.png")).convert("RGBA")
 mark.save(
-    os.path.join(ASSETS, "clip.ico"),
+    os.path.join(ASSETS, "kinemara.ico"),
     format="ICO",
     sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
 )
@@ -67,14 +67,14 @@ for y in range(H):
     color = tuple(round(GROUND[i] + (24, 36, 82)[i] * t) for i in range(3))
     draw.line([(0, y), (W, y)], fill=color)
 # logo mark
-logo = Image.open(os.path.join(ASSETS, "logo-mark-512.png")).convert("RGBA").resize((84, 84), Image.LANCZOS)
+logo = Image.open(os.path.join(ASSETS, "kinemara-mark-512.png")).convert("RGBA").resize((84, 84), Image.LANCZOS)
 welcome.paste(logo, ((W - 84) // 2, 42), logo)
 # wordmark
 word = fit_rgba(os.path.join(ASSETS, "logo-horizontal-dark.png"), 136)
 welcome.paste(word, ((W - word.width) // 2, 140), word)
 # divider + product name/version
 draw.line([(28, 196), (W - 28, 196)], fill=HAIRLINE, width=1)
-draw.text((W // 2, 214), "Clip", font=font(28, 700), fill=INK, anchor="mm")
+draw.text((W // 2, 214), "Kinemara", font=font(25, 700), fill=INK, anchor="mm")
 draw.text((W // 2, 242), f"Version {VERSION}", font=font(12, 500), fill=MUTED, anchor="mm")
 # accent pill + website at bottom
 draw.line([(46, 270), (W - 46, 270)], fill=ACCENT, width=2)
@@ -88,8 +88,7 @@ hdraw = ImageDraw.Draw(header)
 # subtle top highlight line and accent bar
 hdraw.line([(0, 0), (HW, 0)], fill=HAIRLINE, width=1)
 hdraw.rectangle([0, HH - 3, HW, HH], fill=ACCENT)
-hword = fit_rgba(os.path.join(ASSETS, "logo-horizontal-dark.png"), 128)
-header.paste(hword, ((HW - hword.width) // 2, (HH - hword.height) // 2 - 1), hword)
+hdraw.text((HW // 2, HH // 2 - 2), "Kinemara", font=font(24), fill=INK, anchor="mm")
 header.save(os.path.join(ASSETS, "installer-header.bmp"), format="BMP")
 
-print(f"generated installer assets for Clip {VERSION} in {ASSETS}")
+print(f"generated installer assets for Kinemara {VERSION} in {ASSETS}")

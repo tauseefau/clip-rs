@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI · Clip</title>
-  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
+  <title>AI · Kinemara</title>
+  <link rel="icon" href="/kinemara-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div class="topbar">
-    <a class="brand" href="/">Clip</a>
+    <a class="brand" href="/">Kinemara</a>
     <nav aria-label="Main">
       <a href="/">Record</a>
       <a href="/library">Library</a>
@@ -33,7 +33,7 @@
       <label>Base URL<input type="url" name="base_url" required></label>
       <label>API key<input type="password" id="secret" autocomplete="new-password" placeholder="Leave blank to keep the current key"></label>
       <p id="keyStatus"></p>
-      <p>All providers except Ollama use the saved key. CLIP_AI_KEY overrides the saved key.</p>
+      <p>All providers except Ollama use the saved key. KINEMARA_AI_KEY overrides the saved key.</p>
       <label class="check"><input type="checkbox" id="clear"> Clear saved key on save</label>
       <label>Chat model<input name="chat_model" list="models"></label>
       <datalist id="models"></datalist>
@@ -52,9 +52,9 @@
     <p class="notice" role="status" id="status"></p>
   </main>
   <footer class="site-footer">
-    <span>Clip {{VERSION}}</span>
+    <span>Kinemara {{VERSION}}</span>
     <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
-    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Clip%20bug%20report">tauseef@diyyourdata.com</a></span>
+    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
   </footer>
   <script>
     const $ = id => document.getElementById(id);

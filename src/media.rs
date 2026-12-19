@@ -227,7 +227,7 @@ pub async fn serve_mp4(st: &AppState, id: &str) -> AppResult<Response> {
     let headers = resp.headers_mut();
     headers.insert(header::CONTENT_TYPE, "video/mp4".parse().unwrap());
     headers.insert(header::CONTENT_LENGTH, info.len().to_string().parse().unwrap());
-    headers.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"clip-{id}.mp4\"").parse().unwrap());
+    headers.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"kinemara-{id}.mp4\"").parse().unwrap());
     Ok(resp)
 }
 

@@ -15,8 +15,8 @@ cargo build --release
 
 DIST="$ROOT/dist"
 mkdir -p "$DIST"
-cp "$ROOT/target/release/clip" "$DIST/clip-$VERSION-linux-x64"
+cp "$ROOT/target/release/kinemara" "$DIST/kinemara-$VERSION-linux-x64"
 echo
-echo "Built: $DIST/clip-$VERSION-linux-x64"
-echo "Run with: $DIST/clip-$VERSION-linux-x64"
+echo "Built: $DIST/kinemara-$VERSION-linux-x64"
+echo "Run with: $DIST/kinemara-$VERSION-linux-x64"
 echo "Runtime needs ffmpeg and ffprobe on PATH (or pass --ffmpeg/--ffprobe)."

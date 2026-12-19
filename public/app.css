@@ -44,7 +44,7 @@ h1, h2, p { margin: 0; }
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  background: url("/logo-mark.svg") center / contain no-repeat;
+  background: url("/kinemara-mark.svg") center / contain no-repeat;
 }
 .topbar nav { display: flex; gap: 4px; margin-left: auto; }
 .topbar nav a {
@@ -608,17 +608,18 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .countdown { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 22vh; font-weight: 700; text-shadow: 0 4px 24px #000; background: rgb(0 0 0 / 35%); pointer-events: none; }
 .countdown[hidden] { display: none; }
 
-/* Brand screen shown when Clip opens */
+/* Brand screen shown when Kinemara opens */
 .splash {
   position: fixed; inset: 0; z-index: 1000;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   background: var(--bg); cursor: pointer; transition: opacity .3s ease;
 }
 .splash.gone { opacity: 0; }
-.splash img { border-radius: 22px; margin-bottom: 12px; }
+.splash > img { border-radius: 22px; margin-bottom: 12px; }
 .splash-name { margin: 0; font-size: 28px; font-weight: 700; }
 .splash-by { margin: 0; color: var(--muted); }
 .splash-by a { color: var(--text); }
+.splash-by img { vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { .splash { transition: none; } }
 
 /* Stitch order */

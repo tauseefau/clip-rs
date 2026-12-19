@@ -54,9 +54,10 @@ fn file_key(st: &AppState) -> Option<String> {
 }
 
 pub fn key(st: &AppState) -> Option<String> {
-    std::env::var("CLIP_AI_KEY")
+    std::env::var("KINEMARA_AI_KEY")
         .ok()
         .and_then(nonempty)
+        .or_else(|| std::env::var("CLIP_AI_KEY").ok().and_then(nonempty))
         .or_else(|| file_key(st))
 }
 

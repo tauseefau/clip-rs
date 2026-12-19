@@ -1,28 +1,30 @@
-Clip {{VERSION}} — local screen recorder and video editor for creators
+Kinemara — free screen recorder & video editor
+Version {{VERSION}}
 ====================================================================
 
 Website:        https://diyyourdata.com
-Report a bug:   tauseef@diyyourdata.com (subject: Clip bug report)
+Report a bug:   tauseef@diyyourdata.com (subject: Kinemara bug report)
 
-Run Clip.exe. Your default browser opens http://127.0.0.1:3001 and the app
-runs on your own computer: no account, no subscription, no cloud.
+Run kinemara.exe. Your default browser opens http://127.0.0.1:3001 and the app
+runs on your own computer: no account required for local recording.
 
-Keep Clip.exe, ffmpeg.exe and ffprobe.exe together in this folder.
-Keep the console window open while you use Clip. Close it (or press Ctrl+C)
+Keep kinemara.exe, ffmpeg.exe and ffprobe.exe together in this folder.
+Keep the console window open while you use Kinemara. Close it (or press Ctrl+C)
 to quit.
 
 Your recordings, brand assets (watermark/music) and database are stored in:
-    %LOCALAPPDATA%\Clip
-Uninstalling Clip does not delete that folder.
+    %LOCALAPPDATA%\Kinemara
+Existing installations keep using %LOCALAPPDATA%\Clip.
+Uninstalling Kinemara does not delete that folder.
 
 Optional options:
-    Clip.exe --port 8080          listen on another port (default 3001)
-    Clip.exe --data D:\ClipData   keep recordings in another folder
-    Clip.exe --token secret       require a token to open the app
-    Clip.exe --no-open            do not open the browser automatically
-    Clip.exe --help               list all options
+    kinemara.exe --port 8080          listen on another port (default 3001)
+    kinemara.exe --data D:\KinemaraData   keep recordings in another folder
+    kinemara.exe --token secret       require a token to open the app
+    kinemara.exe --no-open            do not open the browser automatically
+    kinemara.exe --help               list all options
 
-When you use --token, the browser link opened by Clip includes the token
+When you use --token, the browser link opened by Kinemara includes the token
 once; later visits in that browser work without it. You can also open
     http://127.0.0.1:3001/?token=<your token>
 in another browser.
@@ -42,21 +44,20 @@ What's included:
   - Stitch multiple recordings
 
 Not included in this build:
-  - Automatic captions / speech-to-text (add captions by hand in the editor)
   - Command-line / MCP agent integrations
 
 Reporting a bug
 ---------------
 Email tauseef@diyyourdata.com with a short description of what happened,
-what you expected, and (if possible) the console window output from Clip.
+what you expected, and (if possible) the console window output from Kinemara.
 More from diyyourdata at https://diyyourdata.com
 
 Notes:
   - This build is not code-signed, so Windows SmartScreen may warn you the
     first time: click "More info" then "Run anyway".
-  - Fonts and the web interface are built into Clip.exe; nothing else needs
+  - Fonts and the web interface are built into kinemara.exe; nothing else needs
     to be installed.
-  - The installer and shortcuts use clip.ico (the diyyourdata logo).
+  - The installer and shortcuts use kinemara.ico (the Kinemara logo).
 
 Licence: MIT (see LICENSE). DejaVu fonts are under their own licence.
 ffmpeg.exe and ffprobe.exe are from the gyan.dev release essentials build

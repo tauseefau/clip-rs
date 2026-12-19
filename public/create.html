@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Create · Clip</title>
-  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
+  <title>Create · Kinemara</title>
+  <link rel="icon" href="/kinemara-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div class="topbar">
-    <a class="brand" href="/">Clip</a>
+    <a class="brand" href="/">Kinemara</a>
     <nav aria-label="Main">
       <a href="/">Record</a>
       <a href="/library">Library</a>
@@ -25,10 +25,10 @@
       <label>Describe your title cards
         <textarea id="prompt" rows="5" required style="display:block;width:100%" placeholder="Introduce a field guide to the night sky"></textarea>
       </label>
-      <div class="edit-row">
-        <label>Seconds <input id="seconds" type="number" min="5" max="120" value="10" required></label>
+      <div class="edit-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:12px 0">
+        <label>Seconds <input id="seconds" type="number" min="5" max="120" value="10" required style="width:5em"></label>
         <label>Aspect <select id="aspect"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
-        <label><input type="checkbox" id="voiceover"> Include voiceover</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="voiceover"> Include voiceover</label>
       </div>
       <button class="btn primary" id="submit" disabled>Create video</button>
       <p role="status" id="status">Checking HyperFrames…</p>
@@ -36,6 +36,11 @@
       <a href="/ai">AI settings</a>
     </form>
   </main>
+  <footer class="site-footer">
+    <span>Kinemara {{VERSION}}</span>
+    <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
+    <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
+  </footer>
   <script src="/auth.js"></script>
   <script type="module">
     const $ = id => document.getElementById(id);
