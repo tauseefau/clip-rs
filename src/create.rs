@@ -9,7 +9,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{ffi::OsStr, path::Path, process::Stdio, time::Duration};
+use std::{ffi::OsStr, path::{Path, PathBuf}, process::Stdio, time::Duration};
 use tokio::{process::Command, sync::OnceCell, time::timeout};
 
 #[derive(Deserialize)]
@@ -148,6 +148,14 @@ async fn check(path: &OsStr) -> Result<(), &'static str> {
     }
     Ok(())
 }
+/// PATH for the render, with Kinemara's own ffmpeg folder first: HyperFrames finds ffmpeg/ffprobe on PATH only,
+/// and the Windows build ships them next to kinemara.exe rather than installing them system-wide.
+fn render_path_for(st: &AppState) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = st.ffmpeg.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).into_iter().collect();
+    dirs.extend(std::env::split_paths(&path()));
+    std::env::join_paths(dirs).unwrap_or_else(|_| path())
+}
+
 fn path() -> std::ffi::OsString {
     std::env::var_os("PATH").unwrap_or_default()
 }
@@ -165,8 +173,9 @@ pub async fn available() -> Json<Value> {
     let result = tools().await;
     Json(json!({"available":result.is_ok(),"detail":result.err().unwrap_or("HyperFrames ready")}))
 }
-async fn render(dir: &Path, path: &OsStr, limit: Duration) -> AppResult<()> {
+async fn render(dir: &Path, path: &OsStr, env: &[(&str, &OsStr)], limit: Duration) -> AppResult<()> {
     let mut cmd = command(NPX, path);
+    cmd.envs(env.iter().copied());
     cmd.args(["--yes", "hyperframes", "render"])
         .arg(dir)
         .arg("-o")
@@ -220,7 +229,8 @@ pub async fn start(
     tools()
         .await
         .map_err(|m| AppError::new(StatusCode::SERVICE_UNAVAILABLE, m))?;
-    queue(st, input, w, h, path()).await
+    let render_path = render_path_for(&st);
+    queue(st, input, w, h, render_path).await
 }
 
 async fn queue(
@@ -282,7 +292,12 @@ async fn queue(
             if let Some(text) = narration {
                 tokio::fs::write(&audio, ai::speech(&st, text, None).await?).await?;
             }
-            render(&dir, &render_path, Duration::from_secs(600)).await?;
+            // Point HyperFrames at Kinemara's own ffmpeg/ffprobe: its PATH search misses the bundled ffprobe on Windows.
+            let tools = [
+                ("HYPERFRAMES_FFMPEG_PATH", st.ffmpeg.as_os_str()),
+                ("HYPERFRAMES_FFPROBE_PATH", st.ffprobe.as_os_str()),
+            ];
+            render(&dir, &render_path, &tools, Duration::from_secs(600)).await?;
             let mut video = dir.join("render.mp4");
             if narration.is_some() {
                 let duration = crate::util::ffprobe_duration(&st, &video).await;
@@ -398,6 +413,7 @@ mod tests {
         assert!(render(
             dir.path(),
             dir.path().as_os_str(),
+            &[],
             Duration::from_millis(100)
         )
         .await
@@ -421,7 +437,7 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        render(dir.path(), dir.path().as_os_str(), Duration::from_secs(2))
+        render(dir.path(), dir.path().as_os_str(), &[], Duration::from_secs(2))
             .await
             .unwrap();
         assert_eq!(std::fs::read(dir.path().join("render.mp4")).unwrap(), b"ok");
