@@ -156,7 +156,7 @@ fn transport(err: reqwest::Error) -> AppError {
     })
 }
 
-fn provider(st: &AppState) -> (AiSettings, Option<String>) {
+pub(crate) fn provider(st: &AppState) -> (AiSettings, Option<String>) {
     let _guard = st.ai_lock.lock().unwrap();
     (load(st), key(st))
 }
@@ -167,21 +167,34 @@ async fn request(
     messages: Option<Vec<Value>>,
     seconds: u64,
 ) -> AppResult<Value> {
+    send(cfg, secret, seconds, |client, cfg| {
+        let request = if let Some(messages) = messages {
+            if cfg.chat_model.trim().is_empty() {
+                return Err(AppError::bad("Choose a chat model and save settings first"));
+            }
+            client
+                .post(format!("{}/chat/completions", cfg.base_url))
+                .json(&json!({"model":cfg.chat_model,"messages":messages}))
+        } else {
+            client.get(format!("{}/models", cfg.base_url))
+        };
+        Ok(request)
+    })
+    .await
+}
+
+pub(crate) async fn send(
+    cfg: AiSettings,
+    secret: Option<&str>,
+    seconds: u64,
+    build: impl FnOnce(&reqwest::Client, &AiSettings) -> AppResult<reqwest::RequestBuilder>,
+) -> AppResult<Value> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(seconds))
         .build()
         .map_err(transport)?;
-    let mut request = if let Some(messages) = messages {
-        if cfg.chat_model.trim().is_empty() {
-            return Err(AppError::bad("Choose a chat model and save settings first"));
-        }
-        client
-            .post(format!("{}/chat/completions", cfg.base_url))
-            .json(&json!({"model":cfg.chat_model,"messages":messages}))
-    } else {
-        client.get(format!("{}/models", cfg.base_url))
-    };
+    let mut request = build(&client, &cfg)?;
     if cfg.preset != "ollama" {
         if let Some(secret) = secret {
             request = request.bearer_auth(secret)

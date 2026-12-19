@@ -99,6 +99,7 @@ pub struct Inner {
     pub ffprobe: PathBuf,
     pub token: Option<String>,
     pub jobs: Mutex<HashMap<String, Arc<RenderJob>>>,
+    pub transcripts: Mutex<HashMap<String, Value>>,
     pub waveforms: Mutex<HashMap<String, Option<String>>>,
     pub building: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }

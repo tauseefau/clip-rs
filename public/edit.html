@@ -224,6 +224,7 @@
         </div>
         <div id="captionRows" class="caption-rows"></div>
         <div class="button-row">
+          <button id="autoCaptions" class="btn" type="button">Auto captions</button>
           <button id="addCaption" class="btn" type="button">Add caption</button>
         </div>
         <template id="captionRow">
@@ -743,8 +744,8 @@
     }
 
     // Seconds into the edited clip, the captions' time base: removed stretches before the playhead don't count.
-    function trimmedTime() {
-      const now = player.currentTime - Number($('start').value);
+    function trimmedTime(sourceTime = player.currentTime) {
+      const now = sourceTime - Number($('start').value);
       let edited = 0;
       for (const [a, b] of trimmedCuts()) {
         edited += Math.min(Math.max(now - a, 0), b - a);
@@ -1238,6 +1239,41 @@
     $('wmRemove').addEventListener('click', guarded(removeWatermark));
     $('wmSize').addEventListener('input', drawWatermark);
     $('wmOpacity').addEventListener('input', drawWatermark);
+    $('autoCaptions').addEventListener('click', async ({ currentTarget: button }) => {
+      button.disabled = true;
+      button.textContent = 'Transcribing…';
+      try {
+        let result = await request(`/api/recordings/${id}/transcribe`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+        });
+        const job = result.job;
+        while (!result.segments) {
+          if (result.error || !job) throw new Error(result.error || 'Missing transcription job');
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          result = await request(`/api/transcribe/${job}`);
+        }
+        const rows = result.segments.map(({ start, end, text }) => ({
+          start: trimmedTime(start).toFixed(1), end: trimmedTime(end).toFixed(1), text,
+        })).filter(row => Number(row.end) > Number(row.start));
+        if (!rows.length) throw new Error('No speech in the selected range');
+        if (captionRows().length && !confirm('Replace existing captions with auto captions?')) return;
+        $('captionRows').replaceChildren();
+        for (const { start, end, text } of rows.slice(0, 100)) {
+          appendCaption(start, end, [...text].slice(0, 200).join(''));
+        }
+        drawCaption();
+        commit();
+        scheduleDraft();
+        if (rows.length > 100 || rows.some(row => [...row.text].length > 200)) {
+          showError('Some speech was omitted. The editor supports 100 captions of 200 characters each.');
+        }
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Auto captions';
+      }
+    });
     $('addCaption').addEventListener('click', addCaption);
     $('captionRows').addEventListener('click', onCaptionClick);
     $('captionRows').addEventListener('input', drawCaption);

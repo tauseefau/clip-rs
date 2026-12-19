@@ -1,3 +1,4 @@
+mod transcribe;
 mod ai;
 #[cfg(test)]
 mod ai_tests;
@@ -616,10 +617,6 @@ async fn serve_media(State(st): State<AppState>, AxPath(file): AxPath<String>, r
     result.unwrap_or_else(|err| err.into_response())
 }
 
-async fn transcribe_stub() -> AppError {
-    AppError::new(StatusCode::SERVICE_UNAVAILABLE, "Auto-captions are not included in this build")
-}
-
 async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -719,9 +716,9 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/brand/music", get(media::list_music).post(media::save_music))
         .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
-        .route("/api/recordings/{id}/transcribe", post(transcribe_stub))
-        .route("/api/recordings/{id}/transcript", get(transcribe_stub))
-        .route("/api/transcribe/{id}", get(transcribe_stub))
+        .route("/api/recordings/{id}/transcribe", post(transcribe::start))
+        .route("/api/recordings/{id}/transcript", get(transcribe::get))
+        .route("/api/transcribe/{id}", get(transcribe::status))
         .route("/media/{file}", get(serve_media))
         .fallback(fallback)
         .layer(middleware::from_fn_with_state(state.clone(), security))
@@ -806,6 +803,7 @@ async fn main() {
         ffmpeg,
         ffprobe,
         token: token.clone(),
+        transcripts: Mutex::new(HashMap::new()),
         jobs: Mutex::new(HashMap::new()),
         waveforms: Mutex::new(HashMap::new()),
         building: Mutex::new(HashMap::new()),
@@ -875,6 +873,7 @@ mod tests {
             ffmpeg: "ffmpeg".into(),
             ffprobe: "ffprobe".into(),
             token: token.map(str::to_owned),
+            transcripts: Mutex::new(HashMap::new()),
             jobs: Mutex::new(HashMap::new()),
             waveforms: Mutex::new(HashMap::new()),
             building: Mutex::new(HashMap::new()),
