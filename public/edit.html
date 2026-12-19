@@ -39,6 +39,20 @@
         </div>
       </div>
 
+      <section class="edit-panel" aria-labelledby="aiHeading">
+        <h2 id="aiHeading">Ask AI</h2>
+        <a id="aiSetup" href="/ai">Set up an AI provider and chat model</a>
+        <div id="aiControls" hidden>
+          <label>Describe your edit
+            <textarea id="aiInstruction" placeholder="Keep the introduction and cut the last five seconds"></textarea>
+          </label>
+          <p class="muted">Your provider receives the instruction, current edit, duration and available transcript.</p>
+          <button type="button" class="btn" id="askAI" disabled>Ask AI</button>
+          <button type="button" class="btn" id="undoAI" hidden>Undo AI edit</button>
+          <p id="aiNote" role="status"></p>
+        </div>
+      </section>
+
       <section class="edit-panel" aria-labelledby="trimHeading">
         <h2 id="trimHeading">Trim</h2>
         <div class="edit-row">
@@ -986,6 +1000,7 @@
     }
 
     function restore(json) {
+      $('undoAI').hidden = true;
       const state = JSON.parse(json);
       resetForm();
       applyDraft(state);
@@ -1005,6 +1020,7 @@
       if (!undoStack.length) return;
       const state = JSON.stringify(formState());
       if (state === undoStack.at(-1)) return;
+      $('undoAI').hidden = true;
       const now = Date.now();
       if (now - lastCommit < HISTORY_GAP_MS && undoStack.length > 1) undoStack[undoStack.length - 1] = state;
       else undoStack.push(state);
@@ -1016,7 +1032,56 @@
     function startHistory() {
       if (undoStack.length || !draftReady || Number($('end').max) === 0) return;
       undoStack.push(JSON.stringify(formState()));
+      $('askAI').disabled = false;
     }
+
+    request('/api/ai/settings').then(({ chat_model, preset, has_key }) => {
+      if (!chat_model.trim() || (['openai', 'openrouter'].includes(preset) && !has_key)) return;
+      $('aiSetup').hidden = true;
+      $('aiControls').hidden = false;
+    }).catch(() => { $('aiSetup').hidden = false; });
+
+    $('undoAI').addEventListener('click', undo);
+    $('askAI').addEventListener('click', async () => {
+      const instruction = $('aiInstruction').value.trim();
+      const status = $('aiNote');
+      if (!instruction) {
+        status.textContent = 'Describe the change you want first.';
+        return;
+      }
+      const state = formState();
+      const before = JSON.stringify(state);
+      $('askAI').disabled = true;
+      status.textContent = 'Waiting for your AI provider…';
+      try {
+        const { edit, note } = await request(`${api}/ai-edit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ instruction, edit: {
+            ...state,
+            music: state.music.id ? state.music : null,
+            watermark: hasWatermark ? state.watermark : null,
+          } }),
+        });
+        if (JSON.stringify(formState()) !== before) {
+          status.textContent = 'The edit changed while waiting. Ask again to use the latest version.';
+          return;
+        }
+        edit.music ??= { ...state.music, id: '' };
+        edit.watermark ??= state.watermark;
+        restore(JSON.stringify(edit));
+        lastCommit = 0;
+        commit();
+        lastCommit = 0;
+        const changed = JSON.stringify(formState()) !== before;
+        $('undoAI').hidden = !changed;
+        status.textContent = [changed ? 'Unsaved AI edit applied. Review before rendering.' : 'No changes.', note].join(' ');
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        $('askAI').disabled = false;
+      }
+    });
 
     function undo() {
       if (undoStack.length < 2) return;

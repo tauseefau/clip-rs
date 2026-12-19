@@ -11,7 +11,7 @@ use axum::{
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-fn cached(st: &AppState, id: &str) -> AppResult<Option<Value>> {
+pub(crate) fn cached(st: &AppState, id: &str) -> AppResult<Option<Value>> {
     st.get_recording(id)?;
     let raw: Option<String> = st.db.lock().unwrap().query_row(
         "SELECT transcript FROM recordings WHERE id=?",

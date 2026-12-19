@@ -716,6 +716,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/brand/music", get(media::list_music).post(media::save_music))
         .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
+        .route("/api/recordings/{id}/ai-edit", post(ai::ai_edit))
         .route("/api/recordings/{id}/transcribe", post(transcribe::start))
         .route("/api/recordings/{id}/transcript", get(transcribe::get))
         .route("/api/transcribe/{id}", get(transcribe::status))

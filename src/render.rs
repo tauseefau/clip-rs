@@ -208,6 +208,11 @@ fn normalise_cuts(raw: Option<&Value>, length: f64) -> AppResult<Vec<(f64, f64)>
     Ok(out)
 }
 
+pub fn check_edit(st: &AppState, payload: &Value) -> AppResult<Value> {
+    let validated = validate_edit(st, payload)?;
+    serde_json::from_str(&validated.edit_json).map_err(|_| AppError::bad("Invalid normalized edit"))
+}
+
 fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
     if !payload.is_object() {
         return Err(AppError::bad("Edit must be a JSON object"));
