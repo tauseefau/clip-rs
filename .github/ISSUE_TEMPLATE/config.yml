@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/tauseefau/kinemara/discussions
+    about: Ask how to do something or share an idea before opening an issue.
+  - name: Support Kinemara
+    url: https://buy.stripe.com/cNi14n2ARaWrgnR0t77EQ01
+    about: Chip in any amount to keep Kinemara free.

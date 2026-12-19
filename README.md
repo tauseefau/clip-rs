@@ -171,6 +171,20 @@ The HTTP API matches the local Kinemara server on `127.0.0.1` (default port 3001
   the Node server, including `trim/atrim` + `concat` cuts, two-pass `loudnorm` at −14 LUFS,
   sidechain ducking, and DejaVu fonts rendered from `data/fonts`.
 
+## Contributing
+
+Kinemara is open source and contributions are welcome: bug reports, ideas, fixes and new features.
+Fork the repo, make a branch, run `cargo test`, and open a pull request. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the step-by-step guide, and look for issues labelled
+[good first issue](https://github.com/tauseefau/kinemara/labels/good%20first%20issue) to get started.
+Questions and ideas go in [Discussions](https://github.com/tauseefau/kinemara/discussions).
+
+## Support Kinemara
+
+Kinemara is free, with no ads and no account. If it saves you time, you can chip in any amount:
+[♥ Support Kinemara](https://buy.stripe.com/cNi14n2ARaWrgnR0t77EQ01) (payment by Stripe; not a
+tax-deductible donation).
+
 ## Website and bug reports
 
 - Website: [diyyourdata.com](https://diyyourdata.com)
