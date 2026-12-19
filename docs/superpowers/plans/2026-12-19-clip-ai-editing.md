@@ -211,3 +211,55 @@ returns its item (same shape as `GET /api/brand/music`). Uses `{base_url}/audio/
 ### Task 11: Hermes watcher (after the site is live)
 - [ ] One Hermes cron, daily: HEAD each download link on `https://diyyourdata.com/clip` and the GitHub latest
   release; Telegram only when one fails. The check itself needs no LLM call.
+
+---
+
+## Phase 2 (2026-12-19, approved): speech provider, VoiceStudio, whisper.cpp download, help page, video templates
+
+Batches: S1 = Tasks 12 + 13, S2 = Task 14, S3 = Task 15, each by Codex, reviewed by Claude, released together as v0.3.0.
+
+### Task 12: Separate speech provider (VoiceStudio preset)
+- AI settings get a "Speech" section: `speech_preset` = `same` (default, today's behaviour) | `voicestudio` |
+  `whisper` | `custom`; `speech_base_url`; `speech_stt_model` (default `whisper-1`); `speech_tts_model` (default
+  `tts-1`); `speech_voice` (default `alloy`). VoiceStudio default URL `http://127.0.0.1:3000/v1`.
+- Its key lives in `<data>/ai-speech-key` (0600 on unix) or env `KINEMARA_SPEECH_KEY`; never returned (`has_speech_key`).
+- Transcription and voiceover use the speech provider when it is not `same`; chat (Ask AI, Create) keeps the chat
+  provider. `whisper` = local whisper.cpp for captions; voiceover then says it needs a speech API.
+- `POST /api/ai/speech-test` → `{ok, detail}`: lists `/models` and, if `speech_tts_model` is set, nothing else
+  (no audio is generated on test).
+- Verified against real VoiceStudio 0.5.7: `/v1/audio/transcriptions` with `response_format=verbose_json` returns
+  `segments[{start,end,text}]`; `/v1/audio/speech` `{model:"tts-1",input,voice:"alloy"}` returns `audio/mpeg`.
+- Tests (mock provider): speech key never returned; transcription goes to the speech provider and chat to the chat
+  provider; `whisper` preset blocks voiceover with a clear 503; Ollama chat + VoiceStudio speech works together.
+
+### Task 13: Help page `/help`
+- `public/help.html`, nav link "Help" (last). Sections: Getting started; AI settings (Ollama free/local, cloud keys
+  and what is sent); Captions with VoiceStudio; Captions with whisper.cpp; Voiceover; Create video (needs Node.js +
+  internet while rendering); Updates; Troubleshooting (port in use → Kinemara picks the next port; SmartScreen).
+- VoiceStudio setup (Docker, NVIDIA GPU optional — drop `--gpus all` for CPU):
+  `docker run -d --name voicestudio --restart unless-stopped --gpus all -p 3000:3900 -e OMNIVOICE_API_KEY=<a long
+  random key you choose> -v <a folder for its data>:/app/data ghcr.io/debpalash/voicestudio:latest`
+  then in Kinemara → AI → Speech: VoiceStudio, URL `http://127.0.0.1:3000/v1`, API key = the same key, Test speech.
+  (Health check without a key: `http://127.0.0.1:3000/health`.)
+
+### Task 14: One-click whisper.cpp (Windows)
+- `POST /api/ai/whisper/install` → job: download the latest official Windows x64 build from
+  `https://github.com/ggml-org/whisper.cpp/releases/latest` (asset name containing `bin-x64` .zip), unzip into
+  `<data>/whisper/`, download `ggml-base.en.bin` from
+  `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin` into `<data>/whisper/models/`,
+  then set `whisper_cli` (the `whisper-cli.exe` found in the unzipped tree) and `whisper_model`. Progress via
+  `GET /api/ai/whisper/install/{job}`. Downloads only over https, size limits (zip ≤ 200 MB, model ≤ 400 MB), temp
+  file then rename. On Linux/macOS the button is replaced by install instructions.
+- Tests: picks the right asset from a sample GitHub release JSON; refuses oversized/http URLs; settings updated after
+  a mocked install.
+
+### Task 15: Create video templates
+- The user picks a template on `/create` from cards with a preview image; the model still returns the same scene JSON.
+- Templates (id: look): `clean` (today's centred title + subtitle, fades); `bold` (huge heavy text on an animated
+  accent gradient, scale-in); `kinetic` (words pop in one by one); `lowerthird` (news-style bar bottom-left with title
+  and subtitle, subtle background); `quote` (large quotation mark, serif italic text, subtitle as attribution);
+  `light` (white background, dark text, slide-up — ignores the model's dark colours); `list` (numbered "1. / 2. /
+  3." points, one scene per point).
+- All text HTML-escaped; colours hex-validated; same aspect sizes; same render path. Preview images: render each
+  template once with sample scenes and ship `public/templates/<id>.png` (16:9, small JPEG/PNG ≤ 80 KB each).
+- Tests: every template id builds valid HTML containing each scene's escaped text; unknown template → 400.
