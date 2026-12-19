@@ -627,6 +627,8 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-right: 8px;
   border-radius: 11px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
 }
+#list > label.card { padding: 12px 16px; margin-bottom: 8px; cursor: pointer; }
+#list > label.card input[type="checkbox"] { width: auto; padding: 0; vertical-align: middle; }
 .stitch-order { margin-top: 20px; }
 .stitch-order h2 { font-size: 16px; margin: 0 0 8px; }
 .stitch-order ol { margin: 0; padding-left: 24px; display: grid; gap: 6px; }
@@ -643,3 +645,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .speech-fields { display: grid; gap: 8px; }
 main.help { max-width: 820px; overflow-wrap: anywhere; }
 .help pre { margin: 0; padding: 12px; background: var(--bg); white-space: pre-wrap; }
+.help figure { margin: 12px 0; }
+.help figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; }
+.help figcaption { margin-top: 6px; font-size: 13px; opacity: .7; }
+.help h3 { margin: 18px 0 6px; font-size: 16px; }
+.help ol, .help ul { padding-left: 22px; }
+.help-toc ol { columns: 2; }
+.help-keys { border-collapse: collapse; margin: 8px 0; }
+.help-keys th, .help-keys td { padding: 4px 12px 4px 0; text-align: left; vertical-align: top; }
+kbd { padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font: 12px ui-monospace, monospace; opacity: .85; }

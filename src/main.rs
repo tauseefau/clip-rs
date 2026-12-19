@@ -476,6 +476,7 @@ fn mime_for(path: &str) -> Option<&'static str> {
         "js" => Some("text/javascript; charset=utf-8"),
         "svg" => Some("image/svg+xml"),
         "png" => Some("image/png"),
+        "webp" => Some("image/webp"),
         "ico" => Some("image/x-icon"),
         _ => None,
     }

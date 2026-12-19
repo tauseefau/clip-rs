@@ -22,45 +22,165 @@
 
   <main class="help">
     <h1 class="page-title">Help</h1>
-    <section class="edit-panel">
+    <nav class="edit-panel help-toc" aria-label="Help contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#start">Getting started</a></li>
+        <li><a href="#record">Record a clip</a></li>
+        <li><a href="#library">Library</a></li>
+        <li><a href="#watch">Watch, share and comment</a></li>
+        <li><a href="#edit">Edit a clip</a></li>
+        <li><a href="#stitch">Stitch clips together</a></li>
+        <li><a href="#create">Create a video with AI</a></li>
+        <li><a href="#ai">AI settings</a></li>
+        <li><a href="#voicestudio">Captions and voiceover with VoiceStudio</a></li>
+        <li><a href="#whisper">Captions with whisper.cpp</a></li>
+        <li><a href="#updates">Updates</a></li>
+        <li><a href="#trouble">Troubleshooting</a></li>
+      </ol>
+    </nav>
+
+    <section class="edit-panel" id="start">
       <h2>Getting started</h2>
-      <p>Open <a href="/">Record</a>, select your microphone if you want narration, then start recording and choose the screen, window or tab to share. Stop when you’re done.</p>
-      <p>Open your recording in the <a href="/library">Library</a> to watch or edit it. Preview your changes before rendering a new copy. Your original stays intact. Recording and editing work without AI.</p>
+      <p>Kinemara runs on your computer and opens in your browser. Keep its window open while you use it. Your recordings stay in Kinemara's data folder on this computer unless you choose an online AI service.</p>
+      <ol>
+        <li><strong>Record</strong> your screen, your camera or both.</li>
+        <li><strong>Edit</strong>: trim, cut, add text, zoom, captions and music.</li>
+        <li><strong>Render</strong> a finished copy. Your original stays as it is.</li>
+        <li><strong>Share</strong>: download the video or an upload package for YouTube.</li>
+      </ol>
+      <p>Recording and editing work without AI. AI is optional and is set up on the <a href="/ai">AI</a> page.</p>
     </section>
-    <section class="edit-panel">
+
+    <section class="edit-panel" id="record">
+      <h2>Record a clip</h2>
+      <figure><img src="/help/record.webp" alt="The Record page with the Screen, Screen + Cam and Cam only choices" loading="lazy" width="1280" height="800"><figcaption>The preview after picking Screen + Cam, with the drawing tools, devices and scene below.</figcaption></figure>
+      <ol>
+        <li>Choose <strong>Screen</strong>, <strong>Screen + Cam</strong> (screen with a camera bubble) or <strong>Cam only</strong>. Your browser asks which screen, window or tab to share, then shows a preview.</li>
+        <li>Under <strong>Devices</strong>, choose your microphone and camera. Pick a quality: 1080p, 720p or Source.</li>
+        <li>Press <strong>Start recording</strong>. After the countdown, recording starts.</li>
+        <li>Use <strong>Pause</strong> and <strong>Stop</strong>. When you stop, the clip is saved and you get a link to it.</li>
+      </ol>
+      <p>While recording you can switch the <strong>Scene</strong> (Screen, Screen + Cam, Cam, Title), change the background and camera frame, and drag the camera bubble to another spot.</p>
+      <h3>Draw on the recording</h3>
+      <p>Drawings are recorded into the video as you make them. Pick a tool or press its key:</p>
+      <table class="help-keys">
+        <tr><th>Tool</th><th>Key</th><th>How to use it</th></tr>
+        <tr><td>Highlight</td><td><kbd>H</kbd></td><td>Drag to mark a region.</td></tr>
+        <tr><td>Arrow</td><td><kbd>R</kbd></td><td>Drag from the start to the tip.</td></tr>
+        <tr><td>Pen</td><td><kbd>P</kbd></td><td>Drag to draw freehand.</td></tr>
+        <tr><td>Text</td><td><kbd>T</kbd></td><td>Click where it goes, then type. Enter adds a line, Esc finishes.</td></tr>
+        <tr><td>Comment</td><td><kbd>N</kbd></td><td>A note bubble. Click, type, Esc finishes.</td></tr>
+        <tr><td>Spotlight</td><td><kbd>O</kbd></td><td>Drag over the area to keep lit. The rest dims.</td></tr>
+        <tr><td>Step</td><td><kbd>M</kbd></td><td>Click to drop the next numbered marker.</td></tr>
+      </table>
+      <p><strong>Undo</strong> removes the last mark and <strong>Clear</strong> removes them all. Tick <strong>Fade marks after 5 s</strong> to have marks disappear on their own.</p>
+      <p><strong>Icons</strong> flash a Subscribe, Like, Bell or Arrow icon for a moment (keys <kbd>S</kbd>, <kbd>L</kbd>, <kbd>B</kbd>, <kbd>A</kbd>). They are part of the take and can't be undone.</p>
+      <p>If an upload fails, use <strong>Retry upload</strong> or <strong>Save to this computer</strong> so nothing is lost.</p>
+    </section>
+
+    <section class="edit-panel" id="library">
+      <h2>Library</h2>
+      <figure><img src="/help/library.webp" alt="The Library page showing recordings as cards" loading="lazy" width="1280" height="800"><figcaption>All your clips, newest first.</figcaption></figure>
+      <p>Every recording, stitched clip and created video appears here. Click one to watch it.</p>
+    </section>
+
+    <section class="edit-panel" id="watch">
+      <h2>Watch, share and comment</h2>
+      <figure><img src="/help/watch.webp" alt="The Watch page with the player, share buttons and comments" loading="lazy" width="1280" height="800"><figcaption>The Watch page.</figcaption></figure>
+      <ul>
+        <li><strong>Copy link</strong> copies the address of this clip.</li>
+        <li><strong>Edit</strong> opens the editor. <strong>Record more</strong> records a new take and adds it to the end as a new clip.</li>
+        <li><strong>Download</strong> saves the video file.</li>
+        <li><strong>Thumbnail</strong> and <strong>Shorts thumbnail</strong> make a cover image from the clip.</li>
+        <li><strong>Metadata</strong> gives a title and description ready to paste into YouTube.</li>
+        <li><strong>Upload package</strong> downloads one zip with the video, thumbnail, captions and description.</li>
+        <li><strong>Download SRT</strong> appears when the clip has captions.</li>
+        <li><strong>Comments</strong>: add your name and a note. Tick the time option to pin it to the current moment; click a time to jump there.</li>
+      </ul>
+      <p>Delete a clip from the <strong>⋯</strong> menu.</p>
+    </section>
+
+    <section class="edit-panel" id="edit">
+      <h2>Edit a clip</h2>
+      <figure><img src="/help/edit.webp" alt="The editor with the player, Ask AI, Trim and Cuts" loading="lazy" width="1280" height="800"><figcaption>The top of the editor.</figcaption></figure>
+      <p>The editor never changes your original. Your changes are kept as a draft until you press <strong>Render</strong> at the bottom, which makes a new copy.</p>
+      <table class="help-keys">
+        <tr><th>Key</th><th>Action</th></tr>
+        <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Step one frame</td></tr>
+        <tr><td><kbd>I</kbd> / <kbd>O</kbd></td><td>Set where the video starts / ends</td></tr>
+        <tr><td><kbd>X</kbd></td><td>Mark a cut start, then press again to cut it out</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
+      </table>
+      <h3>Ask AI</h3>
+      <p>Describe the edit in plain words, for example "cut the first 5 seconds and add a title". Kinemara fills in the editor for you to check. <strong>Undo AI edit</strong> puts things back. This needs a chat model on the <a href="/ai">AI</a> page.</p>
+      <h3>Trim and cuts</h3>
+      <p>Play to where the video should begin and press <strong>Start here</strong>, then to where it should end and press <strong>End here</strong>. To remove a part from the middle, press <strong>Mark cut start</strong>, move to the end of the part and press <strong>Cut it out</strong>. <strong>Remove silence</strong> finds quiet gaps and cuts them for you.</p>
+      <figure><img src="/help/edit-format.webp" alt="The editor's Text, Zoom, Format and Watermark sections" loading="lazy" width="1280" height="800"><figcaption>Text, zoom, format and watermark.</figcaption></figure>
+      <h3>Text, zoom and background</h3>
+      <p><strong>Add text</strong> puts a title on the video. Choose size, font, colour and when it shows; leave the times blank to keep it up throughout. <strong>Add zoom at playhead</strong> punches in (1.5× to 3×) on part of the picture for a stretch of the clip. <strong>Background</strong> sets the colour around the video.</p>
+      <h3>Format for YouTube, Shorts and square</h3>
+      <p>Choose <strong>16:9 Long-form</strong>, <strong>9:16 Shorts</strong> or <strong>1:1 Square</strong>. <strong>Fit (bars)</strong> shows the whole picture with bars; <strong>Crop to fill</strong> fills the frame, and your zooms choose which part a Short keeps.</p>
+      <h3>Watermark</h3>
+      <p>Upload a logo, then pick the corner, size and opacity. It is saved for your next clips too.</p>
+      <figure><img src="/help/edit-audio.webp" alt="The editor's Captions, Music, Audio and Speed sections" loading="lazy" width="1280" height="800"><figcaption>Captions, music and audio.</figcaption></figure>
+      <h3>Captions</h3>
+      <p><strong>Auto captions</strong> writes captions from the speech (set up a speech service first, see <a href="#voicestudio">VoiceStudio</a> or <a href="#whisper">whisper.cpp</a>). You can also <strong>Add caption</strong> by hand. Check the text and timing, then choose a style, size and position.</p>
+      <h3>Music and voiceover</h3>
+      <p><strong>Upload</strong> a music track and set its volume, or type a script and press <strong>Add voiceover</strong> to have it read aloud by your speech service (up to 4,000 characters). Under <strong>Audio</strong>, you can normalise loudness to -14 LUFS, reduce background noise and lower the music while someone speaks.</p>
+      <h3>Speed and render</h3>
+      <p>Set the playback <strong>Speed</strong>, then press <strong>Render</strong>. You can cancel a render that is running. The finished copy appears in the Library.</p>
+    </section>
+
+    <section class="edit-panel" id="stitch">
+      <h2>Stitch clips together</h2>
+      <figure><img src="/help/stitch.webp" alt="The Stitch page with ticked recordings and the numbered stitch order" loading="lazy" width="1280" height="800"><figcaption>Tick clips, then set the order.</figcaption></figure>
+      <p>Tick two or more recordings. They are numbered in the order you tick them. Use <strong>↑</strong> and <strong>↓</strong> in <strong>Stitch order</strong> to change the order, or <strong>✕</strong> to take one out. Press <strong>Stitch selected</strong> to make one new video.</p>
+    </section>
+
+    <section class="edit-panel" id="create">
+      <h2>Create a video with AI</h2>
+      <figure><img src="/help/create.webp" alt="The Create page with a description box, seconds and aspect" loading="lazy" width="1280" height="800"><figcaption>Describe the video you want.</figcaption></figure>
+      <p>Create makes a short title-card video from a description, for example an intro or a promo. Describe what it should say, choose the length in seconds and the shape (16:9, 9:16 or 1:1), and tick <strong>Include voiceover</strong> for narration. Press <strong>Create video</strong>; when it is done, press <strong>Watch video</strong>.</p>
+      <p>Create needs a chat model on the <a href="/ai">AI</a> page and <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> installed. Stay online while it renders. The page shows "HyperFrames ready" when everything is in place; the first video takes longer while the renderer downloads.</p>
+    </section>
+
+    <section class="edit-panel" id="ai">
       <h2>AI settings</h2>
-      <p>For free local chat, run Ollama with a downloaded chat model. In <a href="/ai">AI</a>, choose Ollama, save, then select List models. Enter a chat model, save again and use Test connection.</p>
-      <p>For cloud chat, choose your provider and enter its API key and model. Kinemara stores saved keys on this computer. Ask AI sends your instruction, duration, current edit and available transcript to the chat provider. Review the suggested edit before rendering.</p>
-      <p>Under Speech, choose Same as chat to reuse that provider or choose a separate service. API captions send extracted audio to the speech service. Voiceover sends the script. You can pair Ollama with VoiceStudio to keep both local.</p>
+      <figure><img src="/help/ai.webp" alt="The AI settings page with provider, model and speech settings" loading="lazy" width="1280" height="800"><figcaption>Choose a chat model and a speech service.</figcaption></figure>
+      <p>For free local chat, install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> and download a chat model. In <a href="/ai">AI</a>, choose Ollama, save, then select <strong>List models</strong>. Enter a chat model, save again and use <strong>Test connection</strong>.</p>
+      <p>For cloud chat, choose your provider (OpenAI, OpenRouter or Custom) and enter its API key and model. Kinemara stores saved keys on this computer. Ask AI sends your instruction, duration, current edit and available transcript to the chat provider. Review the suggested edit before rendering.</p>
+      <p>Under <strong>Speech</strong>, choose <em>Same as chat</em> to reuse that provider or choose a separate service. API captions send extracted audio to the speech service. Voiceover sends the script. Ollama can't make speech, so pair it with VoiceStudio to keep everything local.</p>
     </section>
-    <section class="edit-panel">
-      <h2>Captions with VoiceStudio</h2>
-      <p>Start Docker. Replace both placeholders including the angle brackets with a long random key and an absolute data folder path. For CPU use, remove <code>--gpus all</code>. Keep that flag for an NVIDIA GPU.</p>
+
+    <section class="edit-panel" id="voicestudio">
+      <h2>Captions and voiceover with VoiceStudio</h2>
+      <p>VoiceStudio is a free speech service you run on your own computer with Docker. Start Docker. Replace both placeholders including the angle brackets with a long random key and an absolute data folder path. For CPU use, remove <code>--gpus all</code>. Keep that flag for an NVIDIA GPU.</p>
       <pre><code>docker run -d --name voicestudio --restart unless-stopped --gpus all -p 3000:3900 -e OMNIVOICE_API_KEY=&lt;a long random key you choose&gt; -v &lt;a folder for its data&gt;:/app/data ghcr.io/debpalash/voicestudio:latest</code></pre>
       <p>Keep the completed command private. Check <a href="http://127.0.0.1:3000/health">VoiceStudio health</a> without a key.</p>
-      <p>In <a href="/ai#speech">AI → Speech</a>, select VoiceStudio, use <code>http://127.0.0.1:3000/v1</code> and enter the same API key. Leave the speech-to-text model at <code>whisper-1</code>. Save settings, then select Test speech. This checks the model list without generating audio.</p>
-      <p>Open a recording with speech in the editor, choose Auto captions and review the text and timing.</p>
+      <p>In <a href="/ai#speech">AI → Speech</a>, select VoiceStudio, use <code>http://127.0.0.1:3000/v1</code> and enter the same API key. Leave the speech-to-text model at <code>whisper-1</code>. For voiceover, try voice model <code>tts-1</code> and voice <code>alloy</code>. Save settings, then select <strong>Test speech</strong>. This checks the connection without generating audio.</p>
+      <p>Open a recording with speech in the editor and choose <strong>Auto captions</strong>, or type a script in the Music section and choose <strong>Add voiceover</strong>.</p>
     </section>
-    <section class="edit-panel">
+
+    <section class="edit-panel" id="whisper">
       <h2>Captions with whisper.cpp</h2>
-      <p>Install whisper.cpp and download a compatible model. Choose whisper.cpp under AI → Speech. Enter the full paths to the whisper-cli executable and model file, then save. Use Auto captions in the editor. Audio stays on your computer.</p>
+      <p>Install whisper.cpp and download a compatible model. Choose whisper.cpp under AI → Speech. Enter the full paths to the whisper-cli executable and model file, then save. Use Auto captions in the editor. Audio stays on your computer. whisper.cpp only makes captions; it can't read a voiceover.</p>
     </section>
-    <section class="edit-panel">
-      <h2>Voiceover</h2>
-      <p>Choose a speech API with a voice model. For VoiceStudio, try <code>tts-1</code> and voice <code>alloy</code>. In the editor’s Music section, enter up to 4,000 characters and select Add voiceover. whisper.cpp only transcribes audio.</p>
-    </section>
-    <section class="edit-panel">
-      <h2>Create video</h2>
-      <p>Install Node.js and stay connected to the internet while HyperFrames renders. On <a href="/create">Create</a>, describe your video, choose its length and shape, then start creation. Your chat provider receives the prompt and video settings. Optional narration uses your speech API.</p>
-    </section>
-    <section class="edit-panel">
+
+    <section class="edit-panel" id="updates">
       <h2>Updates</h2>
       <p>Kinemara checks GitHub at startup at most once a day. Use Download in the update banner or dismiss it until the next version. Set <code>KINEMARA_NO_UPDATE_CHECK=1</code> before starting to disable checks.</p>
     </section>
-    <section class="edit-panel">
+
+    <section class="edit-panel" id="trouble">
       <h2>Troubleshooting</h2>
       <p><strong>Port in use?</strong> Kinemara tries the next port automatically. Use the address printed at startup.</p>
-      <p><strong>Windows SmartScreen warning?</strong> Check the download source and file name before opening the app. If you’re unsure, cancel and verify the release first.</p>
+      <p><strong>Windows SmartScreen warning?</strong> Check the download source and file name before opening the app. If you're unsure, cancel and verify the release first.</p>
+      <p><strong>No sound in the recording?</strong> Check the microphone under Devices. To record a tab's sound, tick "Share tab audio" when the browser asks what to share.</p>
+      <p><strong>Create says HyperFrames is not ready?</strong> Install Node.js, restart Kinemara and stay online.</p>
+      <p><strong>Auto captions or voiceover fail?</strong> Open AI settings and use Test speech. Ollama can't do speech; choose VoiceStudio or another speech API.</p>
+      <p><strong>Installing an update?</strong> Close Kinemara first, including any window left open, then run the installer. Your recordings and settings are kept.</p>
     </section>
   </main>
 
