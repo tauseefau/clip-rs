@@ -50,6 +50,13 @@
         </div>
       </div>
 
+      <form id="supportForm" class="support-form">
+        <label for="supportUrl">Your donate link</label>
+        <input id="supportUrl" type="url" maxlength="300" autocomplete="off" placeholder="https://buy.stripe.com/… or your Ko-fi or PayPal page">
+        <button class="btn" type="submit">Save</button>
+        <span id="supportStatus" class="muted" role="status">Added to every description from Metadata and Upload package.</span>
+      </form>
+
       <section class="comments" aria-labelledby="commentsHeading">
         <h2 id="commentsHeading">Comments</h2>
         <p id="noComments" class="muted">No comments yet.</p>
@@ -73,6 +80,7 @@
   <footer class="site-footer">
     <span>Kinemara {{VERSION}}</span>
     <span>by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata.com</a></span>
+    <span><a class="support-link" href="/donate" target="_blank" rel="noopener">♥ Support Kinemara</a></span>
     <span>Report a bug: <a href="mailto:tauseef@diyyourdata.com?subject=Kinemara%20bug%20report">tauseef@diyyourdata.com</a></span>
   </footer>
 
@@ -244,6 +252,16 @@
     });
     $('metadata').addEventListener('click', () => {
       location.href = `/api/recordings/${id}/metadata.txt`;
+    });
+    fetch('/api/brand/support').then((r) => r.json()).then((r) => { $('supportUrl').value = r.url ?? ''; }).catch(() => {});
+    $('supportForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const r = await request('/api/brand/support', sendJson('POST', { url: $('supportUrl').value }));
+        $('supportStatus').textContent = r.url ? 'Saved. It is added to every description.' : 'Removed.';
+      } catch (err) {
+        $('supportStatus').textContent = err.message;
+      }
     });
     $('package').addEventListener('click', () => {
       location.href = `/api/recordings/${id}/package.zip`;

@@ -40,6 +40,8 @@ struct PublicAssets;
 struct FontAssets;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Where "Support Kinemara" sends people: a Stripe Payment Link, pay what you want.
+const DONATE_URL: &str = "https://diyyourdata.com/kinemara#support";
 const DEFAULT_PORT: u16 = 3001;
 
 struct Options {
@@ -613,6 +615,28 @@ async fn youtube_thumbnail(
     media::serve_youtube_thumbnail(&st, &id, &params).await
 }
 
+async fn get_support(State(st): State<AppState>) -> Json<Value> {
+    Json(json!({ "url": render::support_link(&st).unwrap_or_default() }))
+}
+
+/// Saves the user's own donate link. Blank clears it; anything else must be a plain http(s) URL.
+async fn save_support(State(st): State<AppState>, req: Request) -> AppResult<Response> {
+    let payload = read_json(req).await?;
+    let url = payload.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let path = st.data.join(render::SUPPORT_FILE);
+    if url.is_empty() {
+        let _ = std::fs::remove_file(&path);
+        return Ok(Json(json!({ "ok": true, "url": "" })).into_response());
+    }
+    let ok = url.len() <= 300
+        && reqwest::Url::parse(&url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some());
+    if !ok || url.chars().any(char::is_whitespace) {
+        return Err(AppError::bad("Enter a web address starting with https://"));
+    }
+    std::fs::write(&path, &url)?;
+    Ok(Json(json!({ "ok": true, "url": url })).into_response())
+}
+
 async fn metadata_json(State(st): State<AppState>, AxPath(id): AxPath<String>) -> AppResult<Response> {
     render::serve_metadata_json(&st, &id).await
 }
@@ -714,6 +738,8 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/update", get(update::check))
+        .route("/donate", get(|| async { axum::response::Redirect::temporary(DONATE_URL) }))
+        .route("/api/brand/support", get(get_support).post(save_support))
         .route("/api/ai/settings", get(ai::settings).post(ai::save))
         .route("/api/ai/test", post(ai::test_connection))
         .route("/api/ai/speech-test", post(ai::speech_test))
@@ -919,6 +945,40 @@ mod tests {
         let (_dir, state) = test_state(token);
         let req = req.body(Body::empty()).unwrap();
         build_router(state).oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn donate_redirects_to_the_payment_page() {
+        let (_dir, state) = test_state(None);
+        let res = build_router(state)
+            .oneshot(Request::get("/donate").header(header::HOST, "localhost:4321").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(res.headers()[header::LOCATION], DONATE_URL);
+    }
+
+    #[tokio::test]
+    async fn support_link_is_validated_and_added_to_descriptions() {
+        let (_dir, state) = test_state(None);
+        let post = |url: &str| {
+            Request::post("/api/brand/support")
+                .header(header::HOST, "localhost:4321")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "url": url }).to_string()))
+                .unwrap()
+        };
+        for bad in ["javascript:alert(1)", "ftp://x.example", "not a url", "https://a.example/x y"] {
+            let res = build_router(state.clone()).oneshot(post(bad)).await.unwrap();
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{bad}");
+        }
+        let res = build_router(state.clone()).oneshot(post("https://buy.stripe.com/test_123")).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let text = render::description_text(&state, "My video", &[json!({ "t": 0.0, "title": "Intro" })]);
+        assert!(text.contains("Support this channel: https://buy.stripe.com/test_123"), "{text}");
+        assert!(text.contains("Made with Kinemara: https://diyyourdata.com/kinemara"));
+        build_router(state.clone()).oneshot(post("")).await.unwrap();
+        assert!(!render::description_text(&state, "My video", &[]).contains("Support this channel"));
     }
 
     #[tokio::test]

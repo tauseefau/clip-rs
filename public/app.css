@@ -664,3 +664,8 @@ kbd { padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font
 .pip-body .control-label, .pip-body .icon-label, .pip-body #qualityField, .pip-body #countdownField { display: none; }
 .pip-body .btn { padding: 6px 10px; font-size: 13px; }
 .pip-body .bar { position: static; transform: none; width: auto; max-width: none; margin-top: 8px; gap: 8px; }
+
+.support-link { color: #ff6b81; }
+.support-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.support-form label { color: var(--muted); font-size: 14px; }
+.support-form input { flex: 1 1 260px; width: auto; }
