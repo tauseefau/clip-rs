@@ -4,9 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Record · Clip</title>
+  <link rel="icon" href="/logo-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <div id="splash" class="splash" hidden>
+    <img src="/logo-mark.svg" alt="" width="96" height="96">
+    <p class="splash-name">Clip</p>
+    <p class="splash-by">by <a href="https://diyyourdata.com" target="_blank" rel="noopener">diyyourdata</a></p>
+  </div>
+  <script>
+    // Brand screen when Clip opens: once per browser session, gone after 1.2 s or on click.
+    (() => {
+      if (sessionStorage.getItem('clip-splash')) return;
+      sessionStorage.setItem('clip-splash', '1');
+      const s = document.getElementById('splash');
+      s.hidden = false;
+      const hide = () => { s.classList.add('gone'); setTimeout(() => { s.hidden = true; }, 300); };
+      s.addEventListener('click', (e) => { if (e.target.tagName !== 'A') hide(); });
+      setTimeout(hide, 1200);
+    })();
+  </script>
   <div class="topbar">
     <a class="brand" href="/">Clip</a>
     <nav aria-label="Main">

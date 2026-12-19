@@ -607,3 +607,16 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .thumb-text { width: 230px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
 .countdown { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 22vh; font-weight: 700; text-shadow: 0 4px 24px #000; background: rgb(0 0 0 / 35%); pointer-events: none; }
 .countdown[hidden] { display: none; }
+
+/* Brand screen shown when Clip opens */
+.splash {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: var(--bg); cursor: pointer; transition: opacity .3s ease;
+}
+.splash.gone { opacity: 0; }
+.splash img { border-radius: 22px; margin-bottom: 12px; }
+.splash-name { margin: 0; font-size: 28px; font-weight: 700; }
+.splash-by { margin: 0; color: var(--muted); }
+.splash-by a { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .splash { transition: none; } }
