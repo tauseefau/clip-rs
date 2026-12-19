@@ -8,9 +8,9 @@ Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/kinema
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Windows x64 | [`kinemara-0.2.0-windows-x64-setup.exe`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
-| Windows x64 | [`kinemara-0.2.0-windows-x64-portable.zip`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-windows-x64-portable.zip) | Unzip and run `kinemara.exe`. |
-| Linux x64 | [`kinemara-0.2.0-linux-x64`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.0-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
+| Windows x64 | [`kinemara-0.2.1-windows-x64-setup.exe`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.1-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
+| Windows x64 | [`kinemara-0.2.1-windows-x64-portable.zip`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.1-windows-x64-portable.zip) | Unzip and run `kinemara.exe`. |
+| Linux x64 | [`kinemara-0.2.1-linux-x64`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.1-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
 
 Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/kinemara/releases/latest/download/SHA256SUMS.txt).
 
@@ -36,6 +36,12 @@ Windows builds are not code-signed, so SmartScreen may show a warning the first 
 
 *Kinema* is Greek for motion, the word that gave us “cinema”. The ending echoes *camera*, and the camera’s story runs through Cairo a thousand years ago. There, Ibn al-Haytham sat in a darkened room and watched light through a tiny hole paint an upside-down picture of the world on the wall. He wrote it up in his *Book of Optics*, building on the Greek optics of Euclid and Ptolemy and testing every claim by experiment. That dark room, the camera obscura, is the ancestor of every camera, including the one in your laptop. **Kinemara: moving pictures, from the first camera to yours.**
 
+## Update alerts
+
+When Kinemara starts it asks GitHub (at most once a day) for the latest release. If a newer version exists, every
+page shows a small banner with a Download link; Dismiss hides it until the next version. Nothing about you or your
+recordings is sent. Set `KINEMARA_NO_UPDATE_CHECK=1` to turn the check off.
+
 ## AI features (optional)
 
 Open AI settings at `/ai` to choose Ollama (free and local), OpenAI, OpenRouter or a custom provider. Your key stays on your PC in a user-only file in the data folder. You can also set `KINEMARA_AI_KEY` to override the saved key.
@@ -46,8 +52,8 @@ Open AI settings at `/ai` to choose Ollama (free and local), OpenAI, OpenRouter 
 
 ## Run on Windows (prebuilt)
 
-1. Download either the **installer** (`kinemara-0.2.0-windows-x64-setup.exe`) or the **portable zip**
-   (`kinemara-0.2.0-windows-x64-portable.zip`).
+1. Download either the **installer** (`kinemara-0.2.1-windows-x64-setup.exe`) or the **portable zip**
+   (`kinemara-0.2.1-windows-x64-portable.zip`).
 2. Installer: run it (no admin rights needed, installs per-user). It is branded with the Kinemara
    logo, shows the Kinemara version and [diyyourdata.com](https://diyyourdata.com), and includes bug-report
    contact details (`tauseef@diyyourdata.com`). Then launch **Kinemara** from the Start Menu or Desktop.

@@ -6,6 +6,7 @@ mod ai_tests;
 mod media;
 mod render;
 mod state;
+mod update;
 mod util;
 
 use std::collections::HashMap;
@@ -710,6 +711,7 @@ fn open_browser(url: &str) {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/update", get(update::check))
         .route("/api/ai/settings", get(ai::settings).post(ai::save))
         .route("/api/ai/test", post(ai::test_connection))
         .route("/api/ai/models", get(ai::models))
