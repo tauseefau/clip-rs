@@ -20,10 +20,14 @@
   <main class="library">
     <header>
       <h1>Stitch clips together</h1>
-      <p class="muted">Pick two or more recordings; they are joined in order into one clip.</p>
+      <p class="muted">Tick two or more recordings in the order you want them played, then reorder below if needed.</p>
     </header>
     <p id="notice" class="notice" role="status" hidden></p>
     <div id="list" class="card-grid"></div>
+    <section id="orderBox" class="stitch-order" hidden aria-labelledby="orderHeading">
+      <h2 id="orderHeading">Stitch order</h2>
+      <ol id="order"></ol>
+    </section>
     <div class="actions" style="margin-top:16px">
       <button id="stitch" class="btn primary" type="button" disabled>Stitch selected</button>
       <span id="status" class="muted" role="status"></span>
@@ -40,6 +44,46 @@
   <script type="module">
     const $ = (id) => document.getElementById(id);
     const api = '/api/recordings';
+    // Clips are stitched in the order they were ticked; the list below lets the user change it.
+    let order = [];
+    const titles = new Map();
+
+    function move(i, by) {
+      const j = i + by;
+      if (j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      renderOrder();
+    }
+
+    function renderOrder() {
+      for (const b of $('list').querySelectorAll('.order-badge')) {
+        const n = order.indexOf(b.dataset.id);
+        b.textContent = n < 0 ? '' : String(n + 1);
+      }
+      for (const c of $('list').querySelectorAll('input[type=checkbox]')) c.checked = order.includes(c.value);
+      const ol = $('order');
+      ol.replaceChildren();
+      order.forEach((id, i) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = titles.get(id) ?? id;
+        const btn = (label, text, fn, off) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn'; b.textContent = text;
+          b.setAttribute('aria-label', label); b.disabled = off;
+          b.addEventListener('click', fn);
+          return b;
+        };
+        li.append(name,
+          btn(`Move ${name.textContent} up`, '↑', () => move(i, -1), i === 0),
+          btn(`Move ${name.textContent} down`, '↓', () => move(i, 1), i === order.length - 1),
+          btn(`Remove ${name.textContent}`, '✕', () => { order.splice(i, 1); renderOrder(); }, false));
+        ol.append(li);
+      });
+      $('orderBox').hidden = order.length === 0;
+      $('stitch').disabled = order.length < 2;
+      $('status').textContent = order.length ? `${order.length} selected` : '';
+    }
 
     function showError(message) {
       const n = $('notice');
@@ -60,6 +104,7 @@
         const recordings = await (await fetch(api)).json();
         const list = $('list');
         list.replaceChildren();
+        titles.clear();
         for (const r of recordings) {
           const card = document.createElement('label');
           card.className = 'card';
@@ -72,13 +117,18 @@
           const meta = document.createElement('span');
           meta.className = 'muted';
           meta.textContent = `${formatTimecode(r.duration_ms)} · ${new Date(r.created_at).toLocaleDateString()}`;
-          card.append(checkbox, title, document.createElement('br'), meta);
+          const badge = document.createElement('span');
+          badge.className = 'order-badge';
+          badge.dataset.id = r.id;
+          card.append(checkbox, badge, title, document.createElement('br'), meta);
+          titles.set(r.id, r.title);
           list.append(card);
         }
-        list.addEventListener('change', () => {
-          const n = list.querySelectorAll('input:checked').length;
-          $('stitch').disabled = n < 2;
-          $('status').textContent = n ? `${n} selected` : '';
+        list.addEventListener('change', (e) => {
+          const id = e.target.value;
+          order = order.filter((x) => x !== id);
+          if (e.target.checked) order.push(id);
+          renderOrder();
         });
       } catch (err) {
         showError(err.message);
@@ -86,7 +136,7 @@
     }
 
     $('stitch').addEventListener('click', async () => {
-      const ids = [...$('list').querySelectorAll('input:checked')].map((i) => i.value);
+      const ids = [...order];
       $('stitch').disabled = true;
       $('status').textContent = 'Stitching… this may take a while.';
       try {
