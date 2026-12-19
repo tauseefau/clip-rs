@@ -263,3 +263,18 @@ Batches: S1 = Tasks 12 + 13, S2 = Task 14, S3 = Task 15, each by Codex, reviewed
 - All text HTML-escaped; colours hex-validated; same aspect sizes; same render path. Preview images: render each
   template once with sample scenes and ship `public/templates/<id>.png` (16:9, small JPEG/PNG ≤ 80 KB each).
 - Tests: every template id builds valid HTML containing each scene's escaped text; unknown template → 400.
+
+### Task 16: ElevenLabs speech provider (batch S4, after S3; added 2026-12-19)
+- New `speech_preset` value `elevenlabs` (base `https://api.elevenlabs.io/v1`, key header `xi-api-key`, stored like the
+  other speech key). Not OpenAI-compatible, so add a small adapter in the speech module; confirm each call against
+  https://elevenlabs.io/docs/api-reference before coding:
+  - Voiceover: `POST {base}/text-to-speech/{voice_id}` JSON `{text, model_id}` (default model `eleven_multilingual_v2`)
+    → `audio/mpeg`. `speech_voice` holds the ElevenLabs voice id.
+  - Captions: `POST {base}/speech-to-text` multipart `file`, `model_id=scribe_v1` → `words[{text,start,end,type}]`;
+    keep `type == "word"`, group into caption segments (break at sentence end, a gap > 0.8 s, or ~42 characters).
+  - Voices: `GET {base}/voices` → `voices[{voice_id,name}]`; the AI page shows a voice dropdown when ElevenLabs is chosen.
+  - Speech test: `GET {base}/voices` with the key (no audio generated); 401 → "Check your ElevenLabs API key".
+- Help page: an "ElevenLabs" section (paid service, free tier with monthly limits; get a key at
+  elevenlabs.io → Profile → API keys; what is sent: the audio for captions, the text for voiceover).
+- Tests (mock server): words grouped into segments correctly; `xi-api-key` sent, never returned; voice list parsed;
+  voiceover saved to the music library.
