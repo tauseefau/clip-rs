@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.1.1"
+  !define VERSION "0.1.2"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "..\..\dist\windows\Clip"

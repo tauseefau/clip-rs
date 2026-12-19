@@ -1,6 +1,6 @@
 [package]
 name = "clip"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Self-hosted screen recorder and video editor for creators — local Rust build"
 license = "MIT"
