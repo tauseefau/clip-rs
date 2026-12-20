@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: Kinemara version
-      description: Shown at the bottom of every page, e.g. 0.2.4
+      description: Shown at the bottom of every page, e.g. 0.2.5
     validations:
       required: true
   - type: input
