@@ -116,6 +116,8 @@ input, textarea {
   font-size: 14px;
 }
 input:hover, textarea:hover { border-color: #3a3a41; }
+/* Tick boxes and radios keep their own size, not the 100% text-field width (issue #3). */
+input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; vertical-align: middle; }
 textarea { min-height: 80px; resize: vertical; }
 
 /* Range inputs: replace the browser default with the design system track/thumb. */
@@ -484,7 +486,6 @@ input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-of
 .edit-panel select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
 .text-controls { display: grid; gap: 8px; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.check input { width: auto; }
 .timecode { flex: none; width: 88px; font-variant-numeric: tabular-nums; }
 .text-controls .btn.danger { margin-left: auto; }
 
@@ -630,7 +631,6 @@ main.recorder:has(> #stage:not([hidden])) { max-width: none; padding-inline: 16p
   border-radius: 11px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
 }
 #list > label.card { padding: 12px 16px; margin-bottom: 8px; cursor: pointer; }
-#list > label.card input[type="checkbox"] { width: auto; padding: 0; vertical-align: middle; }
 .stitch-order { margin-top: 20px; }
 .stitch-order h2 { font-size: 16px; margin: 0 0 8px; }
 .stitch-order ol { margin: 0; padding-left: 24px; display: grid; gap: 6px; }
@@ -669,3 +669,13 @@ kbd { padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font
 .support-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .support-form label { color: var(--muted); font-size: 14px; }
 .support-form input { flex: 1 1 260px; width: auto; }
+
+/* Record: shortcut list (?) and the hidden IME textarea for Text/Comment. */
+.keys-help { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 50; max-width: min(440px, calc(100vw - 32px)); padding: 16px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 12px 40px rgb(0 0 0 / 45%); }
+.keys-help h2 { margin: 0 0 10px; font-size: 16px; }
+.keys-help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 8px; font-size: 14px; }
+.keys-help dt { font-family: ui-monospace, monospace; font-weight: 600; }
+.keys-help dd { margin: 0; }
+.keys-help p { margin: 0; font-size: 13px; }
+.type-box { position: fixed; width: 1px; height: 1em; min-height: 0; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+.pop-note { font-size: 13px; }

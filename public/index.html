@@ -190,7 +190,20 @@
     <button id="pauseBtn" class="btn" type="button" hidden>Pause</button>
     <button id="stopBtn" class="btn primary" type="button" hidden>Stop</button>
     <button id="popBtn" class="btn" type="button" hidden title="Open a small window that stays on top of your other apps, with the preview and drawing tools">Pop out</button>
+    <span id="popNote" class="muted pop-note" hidden>Pop out needs Chrome or Edge.</span>
     <button id="cancelBtn" class="btn" type="button">Cancel</button>
+  </div>
+
+  <div id="keysHelp" class="keys-help" role="dialog" aria-label="Keyboard shortcuts" hidden>
+    <h2>Keyboard shortcuts</h2>
+    <dl>
+      <dt>H</dt><dd>Highlight</dd><dt>R</dt><dd>Arrow</dd><dt>P</dt><dd>Pen</dd><dt>T</dt><dd>Text</dd>
+      <dt>N</dt><dd>Comment</dd><dt>O</dt><dd>Spotlight</dd><dt>M</dt><dd>Step marker</dd>
+      <dt>Z</dt><dd>Zoom in or out (wheel sets the level)</dd><dt>C</dt><dd>Clear marks</dd><dt>Ctrl+Z</dt><dd>Undo last mark</dd>
+      <dt>S L B A</dt><dd>Subscribe, Like, Bell, Arrow icons (while recording)</dd>
+      <dt>Esc</dt><dd>Leave the tool, then the zoom</dd><dt>?</dt><dd>Show or hide this list</dd>
+    </dl>
+    <p class="muted">This list is not in the recording.</p>
   </div>
 
   <script src="/auth.js"></script>
@@ -244,6 +257,22 @@
     ctx.imageSmoothingQuality = 'high'; // 4K screen → 1080p canvas must not alias text
     $('stage').prepend(canvas);
 
+    // Text and Comment typing goes through a hidden textarea, so input methods (CJK, some Indic
+    // layouts) can compose characters; onKey's typing branch stays as the fallback if it loses focus.
+    const typeBox = document.createElement('textarea');
+    typeBox.className = 'type-box';
+    typeBox.setAttribute('aria-label', 'Annotation text');
+    typeBox.addEventListener('input', () => { if (typing) typing.text = typeBox.value; });
+    typeBox.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { endTyping(); event.preventDefault(); }
+    });
+    function focusTypeBox(event) {
+      event.currentTarget.ownerDocument.body.append(typeBox); // the main tab or the pop-out window
+      typeBox.value = '';
+      Object.assign(typeBox.style, { left: `${event.clientX}px`, top: `${event.clientY}px` }); // IME candidates appear here
+      typeBox.focus();
+    }
+
     function onCanvasDown(event) {
       if (!annotateMode) return;
       const c = canvasCoords(event);
@@ -251,7 +280,7 @@
       if (annotateMode === 'text' || annotateMode === 'note') {
         typing = { type: annotateMode, x: c.x, y: c.y, text: '', color: inkColor, at: performance.now() };
         annotations.push(typing);
-        event.currentTarget.ownerDocument.activeElement?.blur(); // keystrokes must reach the document handler, not a focused button
+        focusTypeBox(event);
       } else if (annotateMode === 'step') {
         annotations.push({ type: 'step', x: c.x, y: c.y, n: nextStep++, color: inkColor, at: performance.now() });
       } else {
@@ -508,6 +537,7 @@
       if (typing && !typing.text.trim()) annotations.splice(annotations.indexOf(typing), 1);
       if (typing) typing.at = performance.now(); // the fade clock starts when the typing stops
       typing = null;
+      typeBox.blur();
     }
 
     function setAnnotateMode(mode) {
@@ -1085,7 +1115,7 @@
     }
     function onKey(event) {
       if (event.target.matches?.('input, select, textarea')) return;
-      // shortcut: reads keydown, so IME input (CJK, some Indic layouts) can't be typed; move to a hidden <input> if needed.
+      // Fallback only: typing normally goes through typeBox (IME-safe); this covers keys after it lost focus.
       if (typing) { // every key is text until Esc
         if (event.key === 'Escape') endTyping();
         else if (event.key === 'Enter') typing.text += '\n';
@@ -1098,6 +1128,7 @@
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && key === 'z') { undoMark(); event.preventDefault(); return; }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (key === '?' || (key === 'escape' && !keysHelp.hidden)) { toggleKeys(event, key === '?'); return; }
       if (TOOL_KEYS[key]) { setAnnotateMode(TOOL_KEYS[key]); return; }
       if (key === 'z') { setZoom(zoom.target === 1); return; }
       if (key === 'c') { clearMarks(); return; }
@@ -1110,6 +1141,16 @@
       fireIcon(kind);
     }
     document.addEventListener('keydown', onKey);
+
+    // ? lists the shortcuts in whichever window the key was pressed (main tab or pop-out); it is page
+    // DOM, not canvas, so it never appears in the recording.
+    // Held by reference: it may sit in the pop-out window, whose document goes away when it closes.
+    const keysHelp = document.getElementById('keysHelp');
+    function toggleKeys(event, show) {
+      if (show && keysHelp.hidden) (event.target.ownerDocument ?? document).body.append(keysHelp);
+      keysHelp.hidden = !(show && keysHelp.hidden);
+      event.preventDefault();
+    }
 
     // Pop out: an always-on-top window (Chrome/Edge Document Picture-in-Picture) with a live mirror
     // of the preview, the draw tools and the recorder bar, so you can work in another app and still
@@ -1127,6 +1168,23 @@
       mirror.style.cursor = canvas.style.cursor;
       mirror.style.setProperty('--ar', canvas.width / canvas.height);
       listenPointer(mirror);
+      // A drag that starts on the camera bubble moves it, as in the main tab. The bubble is drawn
+      // outside the zoom, so mirror pixels map straight onto canvas pixels.
+      mirror.addEventListener('pointerdown', (event) => {
+        if (session?.scene !== 'both') return;
+        const r = mirror.getBoundingClientRect();
+        const sx = r.width / canvas.width, sy = r.height / canvas.height;
+        const spanX = canvas.width - BUBBLE - 2 * INSET, spanY = canvas.height - BUBBLE - 2 * INSET;
+        const bx = INSET + bubblePos.fx * spanX, by = INSET + bubblePos.fy * spanY;
+        const px = (event.clientX - r.left) / sx, py = (event.clientY - r.top) / sy;
+        if (px < bx || px > bx + BUBBLE || py < by || py > by + BUBBLE) return;
+        event.preventDefault(); // no compatibility mousedown, so no stroke starts under the bubble
+        mirror.setPointerCapture(event.pointerId);
+        mirror.onpointermove = (move) => moveBubble(
+          ((move.clientX - r.left) / sx - (px - bx) - INSET) / spanX,
+          ((move.clientY - r.top) / sy - (py - by) - INSET) / spanY);
+        mirror.onpointerup = mirror.onpointercancel = () => { mirror.onpointermove = null; };
+      });
       const moved = [$('annotateHint'), $('drawRow'), $('bar')];
       const homes = moved.map((el) => [el, el.parentNode, el.nextSibling]);
       win.document.body.append(mirror, ...moved);
@@ -1143,6 +1201,8 @@
     if ('documentPictureInPicture' in window) {
       $('popBtn').hidden = false;
       $('popBtn').addEventListener('click', popOut);
+    } else {
+      $('popNote').hidden = false; // Document Picture-in-Picture is Chrome/Edge only
     }
     for (const button of document.querySelectorAll('[data-tool]')) {
       button.addEventListener('click', () => setAnnotateMode(button.dataset.tool));
