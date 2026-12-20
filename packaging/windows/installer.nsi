@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.2.3"
+  !define VERSION "0.2.4"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "..\..\dist\windows\Kinemara"
