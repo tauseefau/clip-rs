@@ -279,6 +279,33 @@ fn extract_fonts(fonts_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// True when a Kinemara answers /api/health on 127.0.0.1:port (within 300 ms).
+/// shortcut: with KINEMARA_TOKEN set the health route needs the token, so a second copy still starts; send it if that matters.
+async fn is_kinemara(port: u16) -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let probe = async {
+        let mut s = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.ok()?;
+        let req = format!("GET /api/health HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+        s.write_all(req.as_bytes()).await.ok()?;
+        let mut buf = Vec::new();
+        s.take(4096).read_to_end(&mut buf).await.ok()?;
+        Some(String::from_utf8_lossy(&buf).contains("\"app\":\"kinemara\""))
+    };
+    tokio::time::timeout(std::time::Duration::from_millis(300), probe).await.ok().flatten().unwrap_or(false)
+}
+
+/// The port of a Kinemara already running on base..base+19, the ports bind_listener tries, so a second launch
+/// opens it instead of starting another server on the same data.
+async fn running_instance(base: u16) -> Option<u16> {
+    for offset in 0..20u16 {
+        let port = base.checked_add(offset)?;
+        if is_kinemara(port).await {
+            return Some(port);
+        }
+    }
+    None
+}
+
 async fn bind_listener(port: Option<u16>, from_cli: bool) -> std::io::Result<(TcpListener, u16)> {
     if let Some(port) = port {
         if port == 0 || from_cli {
@@ -536,7 +563,7 @@ async fn fallback(req: Request) -> Response {
 // ---------------------------------------------------------------------------
 
 async fn health() -> Json<Value> {
-    Json(json!({ "ok": true, "version": VERSION }))
+    Json(json!({ "ok": true, "app": "kinemara", "version": VERSION }))
 }
 
 async fn list_recordings(State(st): State<AppState>) -> AppResult<Response> {
@@ -838,6 +865,17 @@ async fn main() {
         .or_else(|| env_non_empty("KINEMARA_TOKEN").or_else(|| env_non_empty("CLIP_TOKEN")));
     let port = opts.port.or_else(|| env_non_empty("PORT").and_then(|v| v.parse::<u16>().ok()));
 
+    if !opts.port_from_cli {
+        if let Some(running) = running_instance(port.unwrap_or(DEFAULT_PORT)).await {
+            let url = format!("http://127.0.0.1:{running}/");
+            println!("Kinemara is already running: {url}");
+            if !opts.no_open {
+                open_browser(&url);
+            }
+            return;
+        }
+    }
+
     let (listener, actual_port) = match bind_listener(port, opts.port_from_cli).await {
         Ok(pair) => pair,
         Err(err) => {
@@ -917,13 +955,37 @@ mod tests {
     use axum::body::Body;
     use tower::ServiceExt;
 
+    #[tokio::test]
+    async fn a_second_launch_finds_the_running_kinemara() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (_dir, st) = test_state_on(port, None);  // the Host check compares with the real port
+        tokio::spawn(async move { axum::serve(listener, build_router(st)).await.unwrap() });
+        assert!(is_kinemara(port).await);
+        assert_eq!(running_instance(port).await, Some(port));
+
+        // another program answering on a port (the old Node Clip, say) is not Kinemara
+        let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let other_port = other.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let (mut s, _) = other.accept().await.unwrap();
+            let _ = s.write_all(b"HTTP/1.0 200 OK\r\n\r\n{\"ok\":true}").await;
+        });
+        assert!(!is_kinemara(other_port).await);
+    }
+
     pub(crate) fn test_state(token: Option<&str>) -> (tempfile::TempDir, AppState) {
+        test_state_on(4321, token)
+    }
+
+    fn test_state_on(port: u16, token: Option<&str>) -> (tempfile::TempDir, AppState) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let state = AppState(Arc::new(Inner {
             data: root.into(),
             ai_lock: Mutex::new(()),
-            port: 4321,
+            port,
             media: root.into(),
             tmp: root.into(),
             music: root.into(),
