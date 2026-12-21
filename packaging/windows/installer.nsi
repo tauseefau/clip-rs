@@ -1,5 +1,6 @@
 Unicode true
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 !ifndef VERSION
   !define VERSION "0.2.5"
@@ -25,6 +26,22 @@ InstallDir "$LOCALAPPDATA\Programs\Kinemara"
 InstallDirRegKey HKCU "Software\Kinemara" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+; A locked file may only be retried or cancelled: "Ignore" left the old kinemara.exe in place while the
+; uninstall entry already said the new version.
+AllowSkipFiles off
+
+; Windows will not replace a running kinemara.exe, so close every running copy first (ffmpeg children too).
+!macro CLOSE_KINEMARA WHAT
+  nsExec::Exec '"$SYSDIR\cmd.exe" /c tasklist /FI "IMAGENAME eq kinemara.exe" /NH | "$SYSDIR\find.exe" /I "kinemara.exe"'
+  Pop $0
+  ${If} $0 == 0
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Kinemara is running and will be closed to ${WHAT}.$\r$\n$\r$\nFinish or stop any recording first, then click OK." /SD IDOK IDOK +2
+    Abort "Kinemara is still running. Close it and run Setup again."
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM kinemara.exe'
+    Pop $0
+    Sleep 1500
+  ${EndIf}
+!macroend
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "${ASSETS_DIR}/kinemara.ico"
@@ -56,6 +73,7 @@ SetCompressor /SOLID lzma
 
 Section "Kinemara (required)" SecMain
   SectionIn RO
+  !insertmacro CLOSE_KINEMARA "finish the update"
   IfFileExists "$LOCALAPPDATA\Programs\Clip\uninstall.exe" 0 install
     ClearErrors
     ExecWait '"$LOCALAPPDATA\Programs\Clip\uninstall.exe" /S _?=$LOCALAPPDATA\Programs\Clip' $0
@@ -95,6 +113,7 @@ Section "Kinemara (required)" SecMain
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro CLOSE_KINEMARA "remove it"
   Delete "$DESKTOP\Kinemara.lnk"
   Delete "$SMPROGRAMS\Kinemara\Kinemara.lnk"
   Delete "$SMPROGRAMS\Kinemara\Uninstall Kinemara.lnk"
