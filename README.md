@@ -42,6 +42,15 @@ When Kinemara starts it asks GitHub (at most once a day) for the latest release.
 page shows a small banner with a Download link; Dismiss hides it until the next version. Nothing about you or your
 recordings is sent. Set `KINEMARA_NO_UPDATE_CHECK=1` to turn the check off.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). We have applied for it; until it is approved, Windows builds stay unsigned.
+
+- **What is signed:** only files built from this repository by GitHub Actions: `kinemara.exe` and the Windows installer. The bundled open-source tools (ffmpeg, whisper.cpp) are included as published by their projects and are not signed by us.
+- **Committers and reviewers:** [Tauseef (tauseefau)](https://github.com/tauseefau). Changes from other contributors are reviewed before they are merged.
+- **Approvers:** [Tauseef (tauseefau)](https://github.com/tauseefau) approves every signing request by hand.
+- **Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Kinemara checks GitHub once a day for a new version (turn it off with `KINEMARA_NO_UPDATE_CHECK=1`), and AI features send data only to the AI provider you choose in AI settings.
+
 ## AI features (optional)
 
 Open AI settings at `/ai` to choose Ollama (free and local), OpenAI, OpenRouter or a custom provider. Your key stays on your PC in a user-only file in the data folder. You can also set `KINEMARA_AI_KEY` to override the saved key.
