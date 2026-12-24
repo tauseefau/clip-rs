@@ -44,6 +44,7 @@
       <select id="speechPreset" name="speech_preset">
         <option value="same">Same as chat</option>
         <option value="voicestudio">VoiceStudio</option>
+        <option value="elevenlabs">ElevenLabs</option>
         <option value="whisper">whisper.cpp (local captions only)</option>
         <option value="custom">Custom speech API</option>
       </select>
@@ -56,7 +57,7 @@
         <label>Speech base URL<input type="url" name="speech_base_url"></label>
         <label>Speech API key<input type="password" id="speechSecret" autocomplete="new-password" placeholder="Leave blank to keep the current key"></label>
         <p id="speechKeyStatus"></p>
-        <p>VoiceStudio and Custom share this key. KINEMARA_SPEECH_KEY overrides it.</p>
+        <p>VoiceStudio, ElevenLabs and Custom share this key. For ElevenLabs, Voice is a voice ID from your ElevenLabs voice library. KINEMARA_SPEECH_KEY overrides it.</p>
         <label class="check"><input type="checkbox" id="speechClear"> Clear saved speech key on save</label>
         <label>Speech-to-text model<input name="speech_stt_model"></label>
         <label>Voice model<input name="speech_tts_model"></label>
@@ -101,7 +102,7 @@
 
     function showSpeech() {
       const preset = $('speechPreset').value;
-      const separate = ['voicestudio', 'custom'].includes(preset);
+      const separate = ['voicestudio', 'elevenlabs', 'custom'].includes(preset);
       $('sharedSpeech').hidden = preset !== 'same';
       $('separateSpeech').hidden = !separate;
       form.elements.speech_base_url.required = separate;
@@ -109,8 +110,18 @@
       $('speechTest').hidden = preset === 'whisper';
     }
     $('speechPreset').onchange = () => {
+      const f = form.elements;
       if ($('speechPreset').value === 'voicestudio') {
-        form.elements.speech_base_url.value = 'http://127.0.0.1:3000/v1';
+        f.speech_base_url.value = 'http://127.0.0.1:3000/v1';
+        f.speech_stt_model.value = 'whisper-1';
+        f.speech_tts_model.value = 'tts-1';
+        f.speech_voice.value = 'alloy';
+      }
+      if ($('speechPreset').value === 'elevenlabs') {
+        f.speech_base_url.value = 'https://api.elevenlabs.io/v1';
+        f.speech_stt_model.value = 'scribe_v1';
+        f.speech_tts_model.value = 'eleven_turbo_v2_5';
+        f.speech_voice.value = 'nPczCjzI2devNBz1zQrb'; // ElevenLabs premade voice "Brian"
       }
       showSpeech();
     };
@@ -159,6 +170,8 @@
       if (dirty) return 'Save your settings first.';
       const ids = await api('models');
       $('models').replaceChildren(...ids.map(id => new Option(id, id)));
+      // a model left over from the old provider makes the datalist filter every option out
+      if (!ids.includes(form.elements.chat_model.value)) form.elements.chat_model.value = '';
       return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
     }
     $('list').onclick = () => run(listModels);

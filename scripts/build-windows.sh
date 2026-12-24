@@ -26,6 +26,12 @@ CACHE="$ROOT/.cache"
 FFDIR="$CACHE/ffmpeg-win"
 FFMPEG_URL="https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 STAGE="$DIST/windows/Kinemara"
+# whisper.cpp for local captions: pinned build and model, checked by sha256
+WHDIR="$CACHE/whisper-win"
+WHISPER_URL="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip"
+WHISPER_SHA="ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b"
+WHISPER_MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
+WHISPER_MODEL_SHA="a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"
 PORTABLE="$DIST/kinemara-${VERSION}-windows-x64-portable.zip"
 INSTALLER="$DIST/kinemara-${VERSION}-windows-x64-setup.exe"
 
@@ -81,6 +87,18 @@ PY
 fi
 [ -f "$FFDIR/ffmpeg.exe" ] && [ -f "$FFDIR/ffprobe.exe" ] || die "ffmpeg.exe/ffprobe.exe missing in $FFDIR"
 
+# --- Windows whisper.cpp ------------------------------------------------------
+fetch_checked() { # url sha256 dest
+  [ -f "$3" ] && echo "$2  $3" | sha256sum -c --status && return 0
+  curl -fL --retry 3 -o "$3.part" "$1"
+  echo "$2  $3.part" | sha256sum -c --status || die "checksum mismatch for $1"
+  mv "$3.part" "$3"
+}
+mkdir -p "$WHDIR"
+echo "==> Fetching whisper.cpp (Windows CPU build) and the base.en model"
+fetch_checked "$WHISPER_URL" "$WHISPER_SHA" "$WHDIR/whisper-bin-x64.zip"
+fetch_checked "$WHISPER_MODEL_URL" "$WHISPER_MODEL_SHA" "$WHDIR/ggml-base.en.bin"
+
 # --- Stage the package folder ----------------------------------------------
 echo "==> Staging $STAGE"
 rm -rf "$STAGE"
@@ -91,6 +109,28 @@ cp "$ROOT/packaging/windows/README.txt" "$STAGE/README.txt"
 sed -i "s/{{VERSION}}/$VERSION/g" "$STAGE/README.txt"
 cp "$ROOT/packaging/windows/assets/kinemara.ico" "$STAGE/kinemara.ico"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
+# whisper-cli.exe plus the DLLs it loads; the demo and test programs are left out
+mkdir -p "$STAGE/whisper"
+python3 - "$WHDIR/whisper-bin-x64.zip" "$STAGE/whisper" <<'PY'
+import fnmatch, os, sys, zipfile
+keep = ["whisper-cli.exe", "whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu-*.dll"]
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for info in z.infolist():
+        name = os.path.basename(info.filename)
+        if any(fnmatch.fnmatch(name, k) for k in keep):
+            with open(os.path.join(sys.argv[2], name), "wb") as out:
+                out.write(z.read(info))
+for need in ("whisper-cli.exe", "whisper.dll", "ggml.dll", "ggml-base.dll"):
+    if not os.path.isfile(os.path.join(sys.argv[2], need)):
+        sys.exit(f"{need} missing in the whisper.cpp archive")
+PY
+cp "$WHDIR/ggml-base.en.bin" "$STAGE/whisper/"
+cat > "$STAGE/whisper/LICENSE-whisper.txt" <<'EOF'
+whisper-cli.exe and the DLLs in this folder are from whisper.cpp build b5907
+(https://github.com/ggml-org/whisper.cpp), MIT License, Copyright (c) 2023-2026 The ggml authors.
+ggml-base.en.bin is the OpenAI Whisper base.en model converted by the whisper.cpp project
+(https://huggingface.co/ggerganov/whisper.cpp), MIT License, Copyright (c) 2022 OpenAI.
+EOF
 if [ -f "$FFDIR/LICENSE-ffmpeg.txt" ]; then
   cp "$FFDIR/LICENSE-ffmpeg.txt" "$STAGE/LICENSE-ffmpeg.txt"
   cat >> "$STAGE/LICENSE-ffmpeg.txt" <<'EOF'

@@ -8,9 +8,9 @@ Prebuilt binaries are on the [Releases page](https://github.com/tauseefau/kinema
 
 | Platform | Download | Notes |
 | --- | --- | --- |
-| Windows x64 | [`kinemara-0.2.6-windows-x64-setup.exe`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.6-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
-| Windows x64 | [`kinemara-0.2.6-windows-x64-portable.zip`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.6-windows-x64-portable.zip) | Unzip and run `kinemara.exe`. |
-| Linux x64 | [`kinemara-0.2.6-linux-x64`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.6-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
+| Windows x64 | [`kinemara-0.2.7-windows-x64-setup.exe`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.7-windows-x64-setup.exe) | Recommended. Per-user installer, no admin rights. |
+| Windows x64 | [`kinemara-0.2.7-windows-x64-portable.zip`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.7-windows-x64-portable.zip) | Unzip and run `kinemara.exe`. |
+| Linux x64 | [`kinemara-0.2.7-linux-x64`](https://github.com/tauseefau/kinemara/releases/latest/download/kinemara-0.2.7-linux-x64) | Needs `ffmpeg` and `ffprobe` on `PATH`. |
 
 Checksums: [`SHA256SUMS.txt`](https://github.com/tauseefau/kinemara/releases/latest/download/SHA256SUMS.txt).
 
@@ -46,14 +46,15 @@ recordings is sent. Set `KINEMARA_NO_UPDATE_CHECK=1` to turn the check off.
 
 Open AI settings at `/ai` to choose Ollama (free and local), OpenAI, OpenRouter or a custom provider. Your key stays on your PC in a user-only file in the data folder. You can also set `KINEMARA_AI_KEY` to override the saved key.
 
-- **Auto-captions** use your provider’s speech-to-text service or whisper.cpp. For local captions, install `whisper-cli` and set the model file in AI settings.
+- **Auto-captions** use whisper.cpp on your PC or a speech service (VoiceStudio, ElevenLabs or any OpenAI-compatible API). The Windows installer and portable zip include whisper.cpp with the English `base.en` model, so local captions work with no setup. On Linux, see Help → Captions with whisper.cpp.
+- **Voiceover** uses VoiceStudio, ElevenLabs or an OpenAI-compatible speech API.
 - **Ask AI** in the editor previews an edit before you render.
 - **Create video** at `/create` needs Node.js and internet access while rendering with `npx hyperframes`. Voiceover requires an API provider. Ollama does not support voiceover.
 
 ## Run on Windows (prebuilt)
 
-1. Download either the **installer** (`kinemara-0.2.6-windows-x64-setup.exe`) or the **portable zip**
-   (`kinemara-0.2.6-windows-x64-portable.zip`).
+1. Download either the **installer** (`kinemara-0.2.7-windows-x64-setup.exe`) or the **portable zip**
+   (`kinemara-0.2.7-windows-x64-portable.zip`).
 2. Installer: run it (no admin rights needed, installs per-user). It is branded with the Kinemara
    logo, shows the Kinemara version and [diyyourdata.com](https://diyyourdata.com), and includes bug-report
    contact details (`tauseef@diyyourdata.com`). Then launch **Kinemara** from the Start Menu or Desktop.

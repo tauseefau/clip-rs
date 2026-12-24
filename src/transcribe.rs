@@ -140,17 +140,29 @@ async fn process(
     let segments = if let Some(secret) = key {
         use reqwest::multipart::{Form, Part};
         let file = Part::bytes(tokio::fs::read(audio).await?).file_name("clip.ogg");
-        let form = Form::new()
+        let eleven = cfg.preset == "elevenlabs";
+        let form = if eleven {
+            Form::new()
+                .part("file", file)
+                .text("model_id", cfg.stt_model.clone())
+        } else {
+            Form::new()
             .part("file", file)
             .text("model", cfg.stt_model.clone())
-            .text("response_format", "verbose_json");
+            .text("response_format", "verbose_json")
+        };
         let response = ai::send(cfg, Some(&secret), 900, |client, cfg| {
+            let path = if eleven { "speech-to-text" } else { "audio/transcriptions" };
             Ok(client
-                .post(format!("{}/audio/transcriptions", cfg.base_url))
+                .post(format!("{}/{path}", cfg.base_url))
                 .multipart(form))
         })
         .await?;
-        let segments = normalize(&response["segments"], false);
+        let segments = if eleven {
+            normalize(&word_lines(&response["words"]), false)
+        } else {
+            normalize(&response["segments"], false)
+        };
         if segments
             .iter()
             .any(|s| s["text"].as_str().unwrap().contains(&secret))
@@ -188,6 +200,41 @@ fn whisper_json(raw: &str) -> Vec<Value> {
     let doc: Value = serde_json::from_str(raw).unwrap_or_default();
     normalize(&doc["transcription"], true)
 }
+/// Groups ElevenLabs word timings into caption lines: at most 8 words,
+/// broken at sentence ends and at pauses over 0.7 s.
+fn word_lines(words: &Value) -> Value {
+    let mut lines = Vec::new();
+    let mut text: Vec<&str> = Vec::new();
+    let (mut start, mut end) = (0., 0.);
+    for w in words.as_array().into_iter().flatten() {
+        let (Some("word"), Some(t), Some(s), Some(e)) = (
+            w["type"].as_str(),
+            w["text"].as_str(),
+            w["start"].as_f64(),
+            w["end"].as_f64(),
+        ) else {
+            continue;
+        };
+        if !text.is_empty() && s - end > 0.7 {
+            lines.push(json!({"start":start,"end":end,"text":text.join(" ")}));
+            text.clear();
+        }
+        if text.is_empty() {
+            start = s;
+        }
+        text.push(t.trim());
+        end = e;
+        if text.len() >= 8 || t.trim_end().ends_with(['.', '?', '!']) {
+            lines.push(json!({"start":start,"end":end,"text":text.join(" ")}));
+            text.clear();
+        }
+    }
+    if !text.is_empty() {
+        lines.push(json!({"start":start,"end":end,"text":text.join(" ")}));
+    }
+    Value::Array(lines)
+}
+
 fn normalize(rows: &Value, local: bool) -> Vec<Value> {
     rows.as_array()
         .into_iter()
@@ -463,5 +510,66 @@ mod tests {
         );
         api(&st, "ai/speech", Some(json!({"text":"Hello"})), 200).await;
         assert_eq!(run_job(&st).await["segments"][0]["text"], "Hi");
+    }
+
+    #[test]
+    fn word_lines_break_at_sentences_and_pauses() {
+        let w = |t: &str, s: f64, e: f64| json!({"type":"word","text":t,"start":s,"end":e});
+        let words = json!([w("Hi.", 0.0, 0.2), {"type":"spacing","text":" ","start":0.2,"end":0.3},
+            w("one", 0.3, 0.5), w("two", 0.5, 0.7), w("later", 2.0, 2.4)]);
+        let lines = super::word_lines(&words);
+        let texts: Vec<_> = lines.as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap()).collect();
+        assert_eq!(texts, ["Hi.", "one two", "later"]);
+        assert_eq!(lines[2]["start"], 2.0);
+    }
+
+    #[tokio::test]
+    async fn elevenlabs_speech_and_captions() {
+        let (_dir, st) = fixture(true);
+        let key = |h: &axum::http::HeaderMap| {
+            assert!(h["xi-api-key"] == SECRET && !h.contains_key("authorization"))
+        };
+        let speech = mock(
+            Router::new()
+                .route(
+                    "/v1/models",
+                    get(move |h: axum::http::HeaderMap| async move {
+                        key(&h);
+                        Json(json!([{"model_id":"eleven_turbo_v2_5"}]))
+                    }),
+                )
+                .route(
+                    "/v1/text-to-speech/Voice123",
+                    post(move |h: axum::http::HeaderMap, Json(v): Json<Value>| async move {
+                        key(&h);
+                        assert_eq!(v["model_id"], "eleven_turbo_v2_5");
+                        assert_eq!(v["text"], "Hello");
+                        "audio"
+                    }),
+                )
+                .route(
+                    "/v1/speech-to-text",
+                    post(move |h: axum::http::HeaderMap, b: axum::body::Bytes| async move {
+                        key(&h);
+                        let body = String::from_utf8_lossy(&b);
+                        assert!(body.contains("name=\"model_id\"") && body.contains("scribe_v1"));
+                        Json(json!({"text":"Hi.","words":[{"type":"word","text":"Hi.","start":0.0,"end":0.2}]}))
+                    }),
+                ),
+        )
+        .await;
+        api(
+            &st,
+            "ai/settings",
+            Some(json!({"preset":"ollama","base_url":"http://127.0.0.1:9/v1",
+                "speech_preset":"elevenlabs","speech_base_url":speech,"speech_key":SECRET,
+                "speech_stt_model":"scribe_v1","speech_tts_model":"eleven_turbo_v2_5","speech_voice":"Voice123"})),
+            200,
+        )
+        .await;
+        assert_eq!(api(&st, "ai/speech-test", Some(json!({})), 200).await["ok"], true);
+        api(&st, "ai/speech", Some(json!({"text":"Hello"})), 200).await;
+        api(&st, "ai/speech", Some(json!({"text":"Hello","voice":"../x"})), 400).await;
+        assert_eq!(run_job(&st).await["segments"][0]["text"], "Hi.");
     }
 }

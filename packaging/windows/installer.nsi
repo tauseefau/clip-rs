@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.2.6"
+  !define VERSION "0.2.7"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "..\..\dist\windows\Kinemara"
@@ -93,6 +93,7 @@ Section "Kinemara (required)" SecMain
   File "${SOURCE_DIR}/README.txt"
   File "${SOURCE_DIR}/LICENSE"
   File "${SOURCE_DIR}/LICENSE-ffmpeg.txt"
+  File /r "${SOURCE_DIR}/whisper"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Kinemara"
@@ -126,6 +127,7 @@ Section "Uninstall"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\LICENSE-ffmpeg.txt"
+  RMDir /r "$INSTDIR\whisper"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

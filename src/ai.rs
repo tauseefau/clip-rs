@@ -47,10 +47,28 @@ impl Default for AiSettings {
 }
 
 pub fn load(st: &AppState) -> AiSettings {
-    fs::read(st.data.join("ai.json"))
+    let cfg = fs::read(st.data.join("ai.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    match std::env::current_exe() {
+        Ok(exe) => bundled_whisper(cfg, &exe.with_file_name("whisper")),
+        Err(_) => cfg,
+    }
+}
+
+/// The Windows installer ships whisper.cpp in `<exe dir>/whisper`; use it
+/// unless the user has pointed Kinemara at their own whisper.cpp.
+pub(crate) fn bundled_whisper(mut cfg: AiSettings, dir: &std::path::Path) -> AiSettings {
+    let cli = dir.join(if cfg!(windows) { "whisper-cli.exe" } else { "whisper-cli" });
+    let model = dir.join("ggml-base.en.bin");
+    if matches!(cfg.whisper_cli.trim(), "" | "whisper-cli") && cli.is_file() {
+        cfg.whisper_cli = cli.to_string_lossy().into_owned();
+    }
+    if cfg.whisper_model.trim().is_empty() && model.is_file() {
+        cfg.whisper_model = model.to_string_lossy().into_owned();
+    }
+    cfg
 }
 
 fn nonempty(s: String) -> Option<String> {
@@ -155,7 +173,7 @@ pub async fn save(
     settings.base_url = clean_url(&settings.base_url)?;
     match settings.speech_preset.as_str() {
         "same" | "whisper" if settings.speech_base_url.trim().is_empty() => {}
-        "same" | "whisper" | "voicestudio" | "custom" => {
+        "same" | "whisper" | "voicestudio" | "elevenlabs" | "custom" => {
             settings.speech_base_url = clean_url(&settings.speech_base_url)?;
         }
         _ => return Err(AppError::bad("Choose a speech provider")),
@@ -297,7 +315,11 @@ async fn response(
     let mut request = build(&client, &cfg)?;
     if cfg.preset != "ollama" {
         if let Some(secret) = secret {
-            request = request.bearer_auth(secret)
+            request = if cfg.preset == "elevenlabs" {
+                request.header("xi-api-key", secret)
+            } else {
+                request.bearer_auth(secret)
+            }
         }
     }
     let response = request.send().await.map_err(transport)?;
@@ -342,8 +364,10 @@ pub async fn test_connection(State(st): State<AppState>) -> (StatusCode, Json<Va
 }
 
 fn model_list(result: &Value) -> AppResult<&[Value]> {
+    // ElevenLabs returns a bare array; OpenAI-style APIs wrap it in "data"
     result["data"]
         .as_array()
+        .or_else(|| result.as_array())
         .map(Vec::as_slice)
         .ok_or_else(|| provider_error("Missing model list from AI provider"))
 }
@@ -411,6 +435,28 @@ mod tests {
     use crate::{tests::test_state, *};
     use axum::body::{to_bytes, Body};
     use tower::ServiceExt;
+
+    #[test]
+    fn bundled_whisper_fills_defaults_but_keeps_user_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let cli = dir.path().join(if cfg!(windows) { "whisper-cli.exe" } else { "whisper-cli" });
+        let model = dir.path().join("ggml-base.en.bin");
+        std::fs::write(&cli, "").unwrap();
+        std::fs::write(&model, "").unwrap();
+        let cfg = super::bundled_whisper(super::AiSettings::default(), dir.path());
+        assert_eq!(std::path::Path::new(&cfg.whisper_cli), cli);
+        assert_eq!(std::path::Path::new(&cfg.whisper_model), model);
+        let mine = super::AiSettings {
+            whisper_cli: "/opt/w/whisper-cli".into(),
+            whisper_model: "/opt/w/m.bin".into(),
+            ..Default::default()
+        };
+        let cfg = super::bundled_whisper(mine, dir.path());
+        assert_eq!(cfg.whisper_cli, "/opt/w/whisper-cli");
+        assert_eq!(cfg.whisper_model, "/opt/w/m.bin");
+        let none = super::bundled_whisper(super::AiSettings::default(), &dir.path().join("missing"));
+        assert_eq!(none.whisper_cli, "whisper-cli");
+    }
 
     const SECRET: &str = "mock-secret-123";
     async fn api(st: &AppState, path: &str, body: Option<Value>, expected: u16) -> Value {
@@ -507,6 +553,16 @@ pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult
     }
     let mut res = response(cfg, secret.as_deref(), 120, |client, cfg| {
         let voice = voice.filter(|v| !v.trim().is_empty()).unwrap_or(&cfg.voice);
+        if cfg.preset == "elevenlabs" {
+            let voice = voice.trim();
+            // the voice ID goes into the URL path, so allow only ID characters
+            if voice.is_empty() || !voice.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return Err(AppError::bad("Enter an ElevenLabs voice ID in AI settings"));
+            }
+            return Ok(client
+                .post(format!("{}/text-to-speech/{voice}?output_format=mp3_44100_128", cfg.base_url))
+                .json(&json!({"text":text,"model_id":cfg.tts_model})));
+        }
         let voice = if voice.trim().is_empty() {
             "alloy"
         } else {

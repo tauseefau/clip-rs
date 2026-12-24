@@ -34,6 +34,7 @@
         <li><a href="#create">Create a video with AI</a></li>
         <li><a href="#ai">AI settings</a></li>
         <li><a href="#voicestudio">Captions and voiceover with VoiceStudio</a></li>
+        <li><a href="#elevenlabs">Captions and voiceover with ElevenLabs</a></li>
         <li><a href="#whisper">Captions with whisper.cpp</a></li>
         <li><a href="#support">Donations</a></li>
         <li><a href="#updates">Updates</a></li>
@@ -151,10 +152,10 @@
 
     <section class="edit-panel" id="ai">
       <h2>AI settings</h2>
-      <figure><img src="/help/ai.webp" alt="The AI settings page with provider, model and speech settings" loading="lazy" width="1280" height="800"><figcaption>Choose a chat model and a speech service.</figcaption></figure>
+      <figure><img src="/help/ai-chat.webp" alt="The AI settings page with OpenRouter chosen and a chat model filled in" loading="lazy" width="1280" height="800"><figcaption>OpenRouter chosen, models listed and a chat model picked.</figcaption></figure>
       <p>For free local chat, install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> and download a chat model. In <a href="/ai">AI</a>, choose Ollama, save, then select <strong>List models</strong>. Enter a chat model, save again and use <strong>Test connection</strong>.</p>
-      <p>For cloud chat, choose your provider (OpenAI, OpenRouter or Custom) and enter its API key and model. Kinemara stores saved keys on this computer. Ask AI sends your instruction, duration, current edit and available transcript to the chat provider. Review the suggested edit before rendering.</p>
-      <p>Under <strong>Speech</strong>, choose <em>Same as chat</em> to reuse that provider or choose a separate service. API captions send extracted audio to the speech service. Voiceover sends the script. Ollama can't make speech, so pair it with VoiceStudio to keep everything local.</p>
+      <p>For cloud chat, choose your provider (OpenAI, OpenRouter or Custom), enter its API key and select <strong>Save settings</strong>. Then select <strong>List models</strong>, click the <strong>Chat model</strong> box and pick a model from the list (type part of a name, such as <code>claude</code>, to filter it). Save again and use <strong>Test connection</strong>. Kinemara stores saved keys on this computer. Ask AI sends your instruction, duration, current edit and available transcript to the chat provider. Review the suggested edit before rendering.</p>
+      <p>Under <strong>Speech</strong>, choose <em>Same as chat</em> to reuse that provider or choose a separate service: <a href="#whisper">whisper.cpp</a> (free, on this computer, captions only), <a href="#voicestudio">VoiceStudio</a> (free, on this computer, captions and voiceover) or <a href="#elevenlabs">ElevenLabs</a> (online, paid). API captions send extracted audio to the speech service. Voiceover sends the script. Ollama and OpenRouter can't make speech, so pair them with one of these.</p>
     </section>
 
     <section class="edit-panel" id="voicestudio">
@@ -162,13 +163,37 @@
       <p>VoiceStudio is a free speech service you run on your own computer with Docker. Start Docker. Replace both placeholders including the angle brackets with a long random key and an absolute data folder path. For CPU use, remove <code>--gpus all</code>. Keep that flag for an NVIDIA GPU.</p>
       <pre><code>docker run -d --name voicestudio --restart unless-stopped --gpus all -p 3000:3900 -e OMNIVOICE_API_KEY=&lt;a long random key you choose&gt; -v &lt;a folder for its data&gt;:/app/data ghcr.io/debpalash/voicestudio:latest</code></pre>
       <p>Keep the completed command private. Check <a href="http://127.0.0.1:3000/health">VoiceStudio health</a> without a key.</p>
-      <p>In <a href="/ai#speech">AI → Speech</a>, select VoiceStudio, use <code>http://127.0.0.1:3000/v1</code> and enter the same API key. Leave the speech-to-text model at <code>whisper-1</code>. For voiceover, try voice model <code>tts-1</code> and voice <code>alloy</code>. Save settings, then select <strong>Test speech</strong>. This checks the connection without generating audio.</p>
+      <figure><img src="/help/ai-voicestudio.webp" alt="Speech settings with VoiceStudio chosen" loading="lazy" width="1280" height="800"><figcaption>VoiceStudio fills in its address, models and voice.</figcaption></figure>
+      <p>In <a href="/ai#speech">AI → Speech</a>, select VoiceStudio. The address <code>http://127.0.0.1:3000/v1</code> fills in for you; enter the same API key. Leave the speech-to-text model at <code>whisper-1</code>. For voiceover, try voice model <code>tts-1</code> and voice <code>alloy</code>. Save settings, then select <strong>Test speech</strong>. This checks the connection without generating audio.</p>
       <p>Open a recording with speech in the editor and choose <strong>Auto captions</strong>, or type a script in the Music section and choose <strong>Add voiceover</strong>.</p>
+    </section>
+
+    <section class="edit-panel" id="elevenlabs">
+      <h2>Captions and voiceover with ElevenLabs</h2>
+      <figure><img src="/help/ai-elevenlabs.webp" alt="Speech settings with ElevenLabs chosen and its models and voice filled in" loading="lazy" width="1280" height="800"><figcaption>ElevenLabs fills in its address, models and a starter voice.</figcaption></figure>
+      <p>ElevenLabs is an online speech service with natural voices. It charges per character of voiceover and per minute of captioned audio, so check your plan at <a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a>.</p>
+      <ol>
+        <li>In ElevenLabs, open your profile, choose <strong>API keys</strong> and create a key. Give it text-to-speech, speech-to-text and models access.</li>
+        <li>In <a href="/ai#speech">AI → Speech</a>, choose <strong>ElevenLabs</strong>. The address <code>https://api.elevenlabs.io/v1</code>, the caption model <code>scribe_v1</code>, the voice model <code>eleven_turbo_v2_5</code> and a starter voice (Brian) fill in for you.</li>
+        <li>Paste your key in <strong>Speech API key</strong> and select <strong>Save settings</strong>, then <strong>Test speech</strong>. This checks the key without using any characters.</li>
+        <li>To use another voice, open the voice in your ElevenLabs voice library, copy its <strong>voice ID</strong> (letters and numbers, such as <code>nPczCjzI2devNBz1zQrb</code>) and paste it in <strong>Voice</strong>. Save again.</li>
+      </ol>
+      <p>Then use <strong>Auto captions</strong> in the editor, or type a script in the Music section and choose <strong>Add voiceover</strong>. The voiceover is saved to your music library as an MP3.</p>
     </section>
 
     <section class="edit-panel" id="whisper">
       <h2>Captions with whisper.cpp</h2>
-      <p>Install whisper.cpp and download a compatible model. Choose whisper.cpp under AI → Speech. Enter the full paths to the whisper-cli executable and model file, then save. Use Auto captions in the editor. Audio stays on your computer. whisper.cpp only makes captions; it can't read a voiceover.</p>
+      <figure><img src="/help/ai-whisper.webp" alt="Speech settings with whisper.cpp chosen and the whisper paths filled in" loading="lazy" width="1280" height="800"><figcaption>whisper.cpp chosen, with the copy that comes with Kinemara on Windows.</figcaption></figure>
+      <p>whisper.cpp writes captions on this computer, for free, without sending audio anywhere. It only makes captions; it can't read a voiceover.</p>
+      <p><strong>Windows:</strong> the Kinemara installer and portable zip already include whisper.cpp and the English <code>base.en</code> model, in the <code>whisper</code> folder next to <code>kinemara.exe</code>. Kinemara fills in both paths for you. In <a href="/ai#speech">AI → Speech</a>, choose <strong>whisper.cpp</strong> and select <strong>Save settings</strong>. With Ollama and <em>Same as chat</em>, captions use it too.</p>
+      <p><strong>Linux:</strong> download and unpack whisper.cpp and a model, then enter both full paths:</p>
+      <pre><code>mkdir -p ~/whisper &amp;&amp; cd ~/whisper
+curl -LO https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz
+tar xzf whisper-bin-ubuntu-x64.tar.gz
+curl -LO https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin</code></pre>
+      <p>Then set <strong>Whisper executable</strong> to <code>/home/&lt;you&gt;/whisper/whisper-bin-ubuntu-x64/whisper-cli</code> and <strong>Whisper model file</strong> to <code>/home/&lt;you&gt;/whisper/ggml-base.en.bin</code>. Newer builds are on the <a href="https://github.com/ggml-org/whisper.cpp/releases" target="_blank" rel="noopener">whisper.cpp releases page</a>.</p>
+      <p><strong>Other languages or better accuracy:</strong> download another model from <a href="https://huggingface.co/ggerganov/whisper.cpp/tree/main" target="_blank" rel="noopener">the whisper.cpp models page</a> and point <strong>Whisper model file</strong> at it. <code>ggml-base.bin</code> understands many languages; <code>ggml-small.en.bin</code> is more accurate but slower. Files ending in <code>.en</code> are English only.</p>
+      <p>Open a recording with speech in the editor and choose <strong>Auto captions</strong>. Check the words and timing before you render.</p>
     </section>
 
     <section class="edit-panel" id="support">
@@ -189,7 +214,7 @@
       <p><strong>Windows SmartScreen warning?</strong> Check the download source and file name before opening the app. If you're unsure, cancel and verify the release first.</p>
       <p><strong>No sound in the recording?</strong> Check the microphone under Devices. To record a tab's sound, tick "Share tab audio" when the browser asks what to share.</p>
       <p><strong>Create says HyperFrames is not ready?</strong> Install Node.js, restart Kinemara and stay online.</p>
-      <p><strong>Auto captions or voiceover fail?</strong> Open AI settings and use Test speech. Ollama can't do speech; choose VoiceStudio or another speech API.</p>
+      <p><strong>Auto captions or voiceover fail?</strong> Open AI settings and use Test speech. Ollama and OpenRouter can't do speech; choose whisper.cpp, VoiceStudio or ElevenLabs.</p>
       <p><strong>Installing an update?</strong> Close Kinemara first, including any window left open, then run the installer. Your recordings and settings are kept.</p>
     </section>
   </main>
