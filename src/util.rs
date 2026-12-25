@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::state::{AppError, AppResult, AppState, MAX_JSON};
 
 /// Builds a child command; on Windows it runs without a console window so ffmpeg never flashes one.
-fn tool_command(program: &Path) -> Command {
+pub(crate) fn tool_command(program: &Path) -> Command {
     #[allow(unused_mut)]
     let mut cmd = Command::new(program);
     #[cfg(windows)]

@@ -1,6 +1,7 @@
 mod create;
 mod transcribe;
 mod ai;
+mod agent;
 #[cfg(test)]
 mod ai_tests;
 mod media;
