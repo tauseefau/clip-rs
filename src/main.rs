@@ -509,6 +509,7 @@ fn mime_for(path: &str) -> Option<&'static str> {
         "png" => Some("image/png"),
         "webp" => Some("image/webp"),
         "ico" => Some("image/x-icon"),
+        "mp3" => Some("audio/mpeg"), // built-in sound effects, played by the editor
         _ => None,
     }
 }
@@ -956,6 +957,12 @@ async fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sound_effects_are_served_as_mp3() {
+        let res = super::static_asset("/sfx/ding.mp3");
+        assert_eq!(res.status(), axum::http::StatusCode::OK);
+        assert_eq!(res.headers()["content-type"], "audio/mpeg");
+    }
     use super::*;
     use axum::body::Body;
     use tower::ServiceExt;

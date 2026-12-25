@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "kinemara"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "axum",
  "base64 0.22.1",

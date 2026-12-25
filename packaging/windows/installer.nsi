@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.2.8"
+  !define VERSION "0.2.9"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "..\..\dist\windows\Kinemara"

@@ -131,6 +131,10 @@
       <figure><img src="/help/edit-audio.webp" alt="The editor's Captions, Music, Audio and Speed sections" loading="lazy" width="1280" height="800"><figcaption>Captions, music and audio.</figcaption></figure>
       <h3>Captions</h3>
       <p><strong>Auto captions</strong> writes captions from the speech (set up a speech service first, see <a href="#voicestudio">VoiceStudio</a> or <a href="#whisper">whisper.cpp</a>). You can also <strong>Add caption</strong> by hand. Check the text and timing, then choose a style, size and position.</p>
+      <h3 id="clean-audio">Remove ums, sound effects and re-voice</h3>
+      <p><strong>Remove ums and pauses</strong> (next to Remove silence) cuts filler words such as um and uh, and shortens pauses longer than 0.7 seconds, using the word timings from the transcript. Recordings transcribed before version 0.2.9 need transcribing again first. The cuts appear as a preview; nothing changes until you render.</p>
+      <p>Under <strong>Sound effects</strong>, pick one of 12 built-in sounds (whoosh, pop, click, ding, chime, typing and more), press <strong>Play</strong> to hear it and <strong>Add at playhead</strong> to place it. Under <strong>Re-voice</strong>, choose a start and end and type the words: when you render, the original sound there is muted and your speech provider reads the text, sped up a little if needed to fit. Re-voice needs a speech API such as ElevenLabs or VoiceStudio.</p>
+      <p>Ask AI can do all three: try "remove the ums", "add a whoosh when the screen changes" or "re-voice the bit where I say the wrong price, say 49 dollars".</p>
       <h3>Music and voiceover</h3>
       <p><strong>Upload</strong> a music track and set its volume, or type a script and press <strong>Add voiceover</strong> to have it read aloud by your speech service (up to 4,000 characters). Under <strong>Audio</strong>, you can normalise loudness to -14 LUFS, reduce background noise and lower the music while someone speaks.</p>
       <h3>Speed and render</h3>
