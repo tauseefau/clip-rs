@@ -35,7 +35,7 @@ use crate::util::read_json;
 
 #[derive(RustEmbed)]
 #[folder = "public/"]
-struct PublicAssets;
+pub(crate) struct PublicAssets;
 
 #[derive(RustEmbed)]
 #[folder = "fonts/"]
@@ -805,6 +805,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
         .route("/api/recordings/{id}/ai-edit", post(ai::ai_edit))
         .route("/api/recordings/{id}/clean", post(clean::clean))
+        .route("/api/sfx", get(|| async { axum::Json(render::SFX) }))
         .route("/api/recordings/{id}/transcribe", post(transcribe::start))
         .route("/api/recordings/{id}/transcript", get(transcribe::get))
         .route("/api/transcribe/{id}", get(transcribe::status))

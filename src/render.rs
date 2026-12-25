@@ -102,6 +102,18 @@ struct Watermark {
     margin: f64,
 }
 
+/// Built-in sound effects (public/sfx/<id>.mp3, made by scripts/make-sfx.sh).
+pub const SFX: [&str; 12] = [
+    "whoosh", "swoosh", "pop", "click", "ding", "chime", "notify", "riser", "thud", "typing", "shutter", "swell",
+];
+
+#[derive(Clone, Debug)]
+struct Sfx {
+    id: String,
+    at: f64,
+    volume: f64,
+}
+
 #[derive(Clone, Debug)]
 struct MusicSel {
     id: String,
@@ -127,6 +139,7 @@ pub struct ValidatedEdit {
     watermark: Option<Watermark>,
     music: Option<MusicSel>,
     track: Option<crate::state::MusicRow>,
+    sfx: Vec<Sfx>,
     edit_json: String,
 }
 
@@ -465,6 +478,36 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
         None => None,
     };
 
+    let sfx_rows = match payload.get("sfx").filter(|v| !v.is_null()) {
+        None => Vec::new(),
+        Some(v) => v.as_array().cloned().ok_or_else(|| AppError::bad("Sound effects must be a list"))?,
+    };
+    if sfx_rows.len() > 50 {
+        return Err(AppError::bad("At most 50 sound effects"));
+    }
+    let mut sfx = Vec::new();
+    for row in &sfx_rows {
+        let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
+        if !SFX.contains(&id) {
+            return Err(AppError::bad(format!("Unknown sound effect: {id}")));
+        }
+        let at = finite(row.get("at"), "Sound effect time")?;
+        if at < 0.0 {
+            return Err(AppError::bad("Sound effect time must be 0 or more"));
+        }
+        if at > kept + 1e-6 {
+            return Err(AppError::bad("A sound effect starts after the end of the video"));
+        }
+        let volume = match row.get("volume") {
+            None | Some(Value::Null) => 1.0,
+            v => finite(v, "Sound effect volume")?,
+        };
+        if !in_range(volume, 0.0, 2.0) {
+            return Err(AppError::bad("Sound effect volume must be between 0 and 2"));
+        }
+        sfx.push(Sfx { id: id.to_string(), at, volume });
+    }
+
     let edit_json = serde_json::to_string(&json!({
         "trim": { "start": start, "end": end },
         "cuts": cuts.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(),
@@ -488,6 +531,7 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
             "corner": w.corner, "size": w.size, "opacity": w.opacity, "margin": w.margin,
         })),
         "music": music.as_ref().map(|m| json!({ "id": m.id, "volume": m.volume })),
+        "sfx": sfx.iter().map(|x| json!({ "id": x.id, "at": x.at, "volume": x.volume })).collect::<Vec<_>>(),
     }))
     .unwrap_or_default();
 
@@ -510,8 +554,21 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
         watermark,
         music,
         track,
+        sfx,
         edit_json,
     })
+}
+
+/// The built-in effect as a file ffmpeg can read: copied out of the app once, into <data>/sfx.
+async fn sfx_file(st: &AppState, id: &str) -> AppResult<std::path::PathBuf> {
+    let path = st.data.join("sfx").join(format!("{id}.mp3"));
+    if !path.is_file() {
+        let bytes = crate::PublicAssets::get(&format!("sfx/{id}.mp3"))
+            .ok_or_else(|| AppError::bad(format!("Unknown sound effect: {id}")))?;
+        tokio::fs::create_dir_all(path.parent().unwrap()).await?;
+        tokio::fs::write(&path, bytes.data.as_ref()).await?;
+    }
+    Ok(path)
 }
 
 fn drawtext(overlay: &Overlay, textfile: &str, scale: f64) -> String {
@@ -854,10 +911,21 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
                 audio.push("[bed]".into());
             }
         }
-        if audio.len() == 2 {
-            agraph.push(format!("{}{}amix=inputs=2:duration=longest:normalize=0[mix]", audio[0], audio[1]));
+        for (i, x) in v.sfx.iter().enumerate() {
+            let file = sfx_file(&st, &x.id).await?;
+            let index = inputs.iter().filter(|a| *a == "-i").count();
+            inputs.extend(["-i".into(), file.to_string_lossy().to_string()]);
+            let ms = (x.at / v.speed * 1000.0).round();
+            agraph.push(format!(
+                "[{index}:a:0]adelay={ms}:all=1,volume={},apad,atrim=duration={output_seconds}[sfx{i}]",
+                x.volume
+            ));
+            audio.push(format!("[sfx{i}]"));
         }
-        let mut final_audio = if audio.len() == 2 { Some("[mix]".to_string()) } else { audio.first().cloned() };
+        if audio.len() >= 2 {
+            agraph.push(format!("{}amix=inputs={}:duration=longest:normalize=0[mix]", audio.concat(), audio.len()));
+        }
+        let mut final_audio = if audio.len() >= 2 { Some("[mix]".to_string()) } else { audio.first().cloned() };
         if let Some(fa) = &final_audio {
             if v.normalize {
                 let measure_graph = {
@@ -1504,5 +1572,59 @@ mod tests {
         let edit = json!({"trim": {"start": 2, "end": 5}, "cuts": [[0, 4]]});
         let err = validate_edit(&state, &edit).err().expect("cut exceeds trimmed duration");
         assert_eq!(err.message, "Cuts must lie inside the trimmed clip");
+    }
+    #[test]
+    fn sfx_validates_ids_and_times() {
+        let (_dir, state) = crate::tests::test_state(None);
+        let ok = json!({"trim": {"start": 0, "end": 5}, "sfx": [{"id": "whoosh", "at": 1.5, "volume": 0.8}]});
+        let v = validate_edit(&state, &ok).unwrap();
+        assert_eq!(v.sfx.len(), 1);
+        assert!(v.edit_json.contains("\"sfx\":[{\"at\":1.5,\"id\":\"whoosh\",\"volume\":0.8}]"), "{}", v.edit_json);
+        let bad = json!({"trim": {"start": 0, "end": 5}, "sfx": [{"id": "explosion", "at": 1, "volume": 1}]});
+        assert!(validate_edit(&state, &bad).err().unwrap().message.contains("Unknown sound effect"));
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn render_with_sfx_has_audio() {
+        use axum::body::{to_bytes, Body};
+        use tower::ServiceExt;
+        let (_dir, st) = crate::tests::test_state(None);
+        // a silent source (video only): any audio in the result comes from the sound effect
+        let ok = tokio::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=size=160x90:rate=25:duration=3", "-c:v", "libvpx"])
+            .arg(st.media.join("r.webm"))
+            .status().await.unwrap();
+        assert!(ok.success());
+        st.insert_recording("r", "test", 0, 3000, 1, "video/webm", None, None, None).unwrap();
+        let call = |method: &str, uri: String, body: Value| {
+            let req = axum::http::Request::builder().method(method).uri(uri)
+                .header("host", "localhost:4321").header("content-type", "application/json")
+                .body(Body::from(body.to_string())).unwrap();
+            let router = crate::build_router(st.clone());
+            async move {
+                let res = router.oneshot(req).await.unwrap();
+                serde_json::from_slice::<Value>(&to_bytes(res.into_body(), 100000).await.unwrap()).unwrap()
+            }
+        };
+        let edit = json!({"trim": {"start": 0, "end": 3}, "normalize": false, "sfx": [{"id": "ding", "at": 1, "volume": 1}]});
+        let job = call("POST", "/api/recordings/r/render".into(), edit).await;
+        let job_id = job["jobId"].as_str().unwrap_or_else(|| panic!("{job}")).to_owned();
+        let done = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+            loop {
+                let s = call("GET", format!("/api/renders/{job_id}"), Value::Null).await;
+                if s["state"] == "done" || s["state"] == "error" { break s; }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        }).await.unwrap();
+        assert_eq!(done["state"], "done", "{done}");
+        let out = st.media.join(format!("{}.webm", done["id"].as_str().unwrap()));
+        assert!(crate::util::ffprobe_has_audio(&st, &out).await);
+    }
+    #[test]
+    fn sfx_past_end_rejected() {
+        let (_dir, state) = crate::tests::test_state(None);
+        let edit = json!({"trim": {"start": 0, "end": 5}, "sfx": [{"id": "pop", "at": 6, "volume": 1}]});
+        let err = validate_edit(&state, &edit).err().unwrap();
+        assert_eq!(err.message, "A sound effect starts after the end of the video");
     }
 }

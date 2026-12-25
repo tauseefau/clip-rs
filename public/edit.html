@@ -277,6 +277,14 @@
           <input id="musicVolume" type="range" min="0" max="1" step="0.05" value="0.3">
           <output id="musicVolumeReadout" class="muted" for="musicVolume"></output>
         </div>
+        <h3>Sound effects</h3>
+        <div class="edit-row">
+          <label for="sfxPick">Effect</label>
+          <select id="sfxPick"></select>
+          <button id="sfxPlay" class="btn" type="button">Play</button>
+          <button id="sfxAdd" class="btn" type="button">Add at playhead</button>
+        </div>
+        <ul id="sfxList" class="muted"></ul>
         <label class="check"><input id="normalize" type="checkbox" checked> Normalise to -14 LUFS</label>
       </section>
 
@@ -819,6 +827,27 @@
       return row;
     }
 
+    let sfx = [];
+    function showSfx() {
+      $('sfxList').replaceChildren(...sfx.map((x, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${x.id} at ${x.at.toFixed(1)} s `;
+        const remove = document.createElement('button');
+        remove.className = 'btn';
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => { sfx.splice(i, 1); showSfx(); commit(); });
+        li.append(remove);
+        return li;
+      }));
+    }
+    function addSfx() {
+      sfx.push({ id: $('sfxPick').value, at: Math.round(trimmedTime() * 10) / 10, volume: 1 });
+      sfx.sort((a, b) => a.at - b.at);
+      showSfx();
+      commit();
+    }
+
     function addCaption() {
       const now = trimmedTime();
       const length = keptLength();
@@ -982,6 +1011,7 @@
         })),
         watermark: { corner, size: Number($('wmSize').value), opacity: Number($('wmOpacity').value), margin: WATERMARK_MARGIN },
         music: { id: $('musicTrack').value, volume: Number($('musicVolume').value) },
+        sfx: sfx.map((x) => ({ ...x })),
       };
     }
 
@@ -994,7 +1024,9 @@
     }
 
     // Trim and music id wait for setDuration and loadMusic: their controls cannot hold the value until then.
-    function applyDraft({ trim, cuts, background: color, overlays: savedOverlays, aspect: savedAspect, fit: savedFit, speed, normalize, denoise = false, duck = true, captions, captionStyle = {}, zooms = [], watermark, music }) {
+    function applyDraft({ trim, cuts, background: color, overlays: savedOverlays, aspect: savedAspect, fit: savedFit, speed, normalize, denoise = false, duck = true, captions, captionStyle = {}, zooms = [], watermark, music, sfx: savedSfx = [] }) {
+      sfx = savedSfx.map((x) => ({ ...x }));
+      showSfx();
       keeps = cuts ? fromTrimmedCuts(cuts, trim) : [[0, Infinity]]; // drafts from before cuts have none
       setBackground(color);
       for (const overlay of savedOverlays) draw(createOverlay(overlay));
@@ -1229,6 +1261,7 @@
         zooms: state.zooms.filter((z) => z.end > z.start),
         watermark: hasWatermark ? state.watermark : null,
         music: state.music.id ? state.music : null,
+        sfx: state.sfx.filter((x) => x.at <= kept),
       };
       try {
         const { jobId } = await request(`${api}/render`, {
@@ -1367,6 +1400,9 @@
       }
     });
     $('addCaption').addEventListener('click', addCaption);
+    fetch('/api/sfx').then((r) => r.json()).then((ids) => $('sfxPick').replaceChildren(...ids.map((id) => new Option(id, id)))).catch(() => {});
+    $('sfxAdd').addEventListener('click', addSfx);
+    $('sfxPlay').addEventListener('click', () => new Audio(`/sfx/${$('sfxPick').value}.mp3`).play().catch(() => {}));
     $('captionRows').addEventListener('click', onCaptionClick);
     $('captionRows').addEventListener('input', drawCaption);
     $('addSpeech').addEventListener('click', guarded(async () => {
