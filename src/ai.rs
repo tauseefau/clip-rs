@@ -1,3 +1,4 @@
+use crate::agent;
 use crate::state::{AppError, AppResult, AppState};
 use axum::{
     extract::{rejection::JsonRejection, State},
@@ -166,11 +167,15 @@ pub async fn save(
     let _guard = st.ai_lock.lock().unwrap();
     if !matches!(
         settings.preset.as_str(),
-        "ollama" | "openai" | "openrouter" | "custom"
+        "ollama" | "openai" | "openrouter" | "custom" | "claude-code" | "codex" | "opencode"
     ) {
         return Err(AppError::bad("Choose a provider"));
     }
-    settings.base_url = clean_url(&settings.base_url)?;
+    settings.base_url = if agent::from_preset(&settings.preset).is_some() {
+        String::new() // a coding-agent CLI uses its own login, no URL
+    } else {
+        clean_url(&settings.base_url)?
+    };
     match settings.speech_preset.as_str() {
         "same" | "whisper" if settings.speech_base_url.trim().is_empty() => {}
         "same" | "whisper" | "voicestudio" | "elevenlabs" | "custom" => {
@@ -230,6 +235,8 @@ pub(crate) fn speech_provider(st: &AppState) -> (AiSettings, Option<String>) {
     let _guard = st.ai_lock.lock().unwrap();
     let mut cfg = load(st);
     match cfg.speech_preset.as_str() {
+        // a coding-agent CLI is text only: no speech API, so whisper.cpp or nothing
+        "same" if agent::from_preset(&cfg.preset).is_some() => return (cfg, None),
         "same" => return (cfg, key(st)),
         "whisper" => return (cfg, None),
         _ => {}
@@ -347,8 +354,26 @@ async fn response(
     }
 }
 
+/// A chat model is set, or the provider is a CLI (an empty model uses the CLI's default).
+pub fn chat_ready(cfg: &AiSettings) -> bool {
+    !cfg.chat_model.trim().is_empty() || agent::from_preset(&cfg.preset).is_some()
+}
+
+async fn find_cli(cli: agent::Cli) -> AppResult<agent::Located> {
+    agent::locate(cli).await.ok_or_else(|| {
+        AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{} was not found on Windows or in WSL. Install it and sign in, then test again.", cli.label()),
+        )
+    })
+}
+
 async fn complete(st: &AppState, messages: Vec<Value>, seconds: u64) -> AppResult<String> {
     let (cfg, secret) = provider(st);
+    if let Some(cli) = agent::from_preset(&cfg.preset) {
+        let at = find_cli(cli).await?;
+        return agent::ask(&at, cli, &cfg.chat_model, &agent::flatten(&messages), seconds).await;
+    }
     let result = request(cfg, secret.as_deref(), Some(messages), seconds).await?;
     result["choices"][0]["message"]["content"]
         .as_str()
@@ -361,6 +386,7 @@ pub async fn chat(st: &AppState, messages: Vec<Value>) -> AppResult<String> {
 }
 
 pub async fn test_connection(State(st): State<AppState>) -> (StatusCode, Json<Value>) {
+    let cli = agent::from_preset(&provider(&st).0.preset);
     match complete(
         &st,
         vec![json!({"role":"user","content":"Reply with OK."})],
@@ -370,7 +396,13 @@ pub async fn test_connection(State(st): State<AppState>) -> (StatusCode, Json<Va
     {
         Ok(_) => (
             StatusCode::OK,
-            Json(json!({"ok":true,"detail":"Connected to the chat model."})),
+            Json(json!({"ok":true,"detail": match cli {
+                Some(cli) => {
+                    let wsl = agent::locate(cli).await.is_some_and(|at| at.wsl);
+                    format!("Connected to {} ({}).", cli.label(), if wsl { "WSL" } else { "this PC" })
+                }
+                None => "Connected to the chat model.".into(),
+            }})),
         ),
         Err(err) => (err.status, Json(json!({"ok":false,"detail":err.message}))),
     }
@@ -390,6 +422,9 @@ pub async fn models(State(st): State<AppState>) -> AppResult<Json<Vec<String>>> 
         let _guard = st.ai_lock.lock().unwrap();
         (load(&st), key(&st), file_key(&st, "ai-key"))
     };
+    if let Some(cli) = agent::from_preset(&cfg.preset) {
+        return Ok(Json(agent::models(&find_cli(cli).await?, cli).await));
+    }
     let result = request(cfg, secret.as_deref(), None, 10).await?;
     let list = model_list(&result)?;
 
@@ -418,7 +453,7 @@ pub async fn ai_edit(
     Json(input): Json<EditRequest>,
 ) -> AppResult<Json<Value>> {
     let (cfg, secret) = provider(&st);
-    if cfg.chat_model.trim().is_empty() || (matches!(cfg.preset.as_str(),"openai"|"openrouter") && secret.is_none()) {
+    if !chat_ready(&cfg) || (matches!(cfg.preset.as_str(),"openai"|"openrouter") && secret.is_none()) {
         return Err(AppError::new(StatusCode::SERVICE_UNAVAILABLE,"Set up your AI provider and chat model at /ai"));
     }
     let duration = st.get_recording(&id)?.duration_ms as f64 / 1000.0;
@@ -550,6 +585,12 @@ pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult
         return Err(AppError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "Voiceover needs a speech API. whisper.cpp supports captions only.",
+        ));
+    }
+    if agent::from_preset(&cfg.preset).is_some() {
+        return Err(AppError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Voiceover and API captions need a speech provider; Claude Code, Codex and opencode are text only.",
         ));
     }
     if cfg.preset == "ollama" || secret.is_none() {

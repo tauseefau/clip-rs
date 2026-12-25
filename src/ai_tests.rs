@@ -205,3 +205,30 @@ async fn rejected_model_error_names_model_and_reason() {
     assert!(detail.contains("\"dee\""), "{detail}");
     assert!(detail.contains("not a valid model ID"), "{detail}");
 }
+#[tokio::test]
+async fn cli_preset_saves_without_url_or_key() {
+    let (_dir, st) = test_state(None);
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"claude-code","base_url":"","chat_model":"sonnet"})),
+        200,
+    )
+    .await;
+    let data = api(&st, "settings", None, 200).await;
+    assert_eq!(data["preset"], "claude-code");
+    assert_eq!(data["base_url"], "");
+}
+#[tokio::test]
+async fn speech_same_as_cli_is_503() {
+    let (_dir, st) = test_state(None);
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"codex","base_url":"","chat_model":"","speech_preset":"same","tts_model":"tts"})),
+        200,
+    )
+    .await;
+    let err = api(&st, "speech", Some(json!({"text":"hello"})), 503).await;
+    assert!(err["error"].as_str().unwrap().contains("speech provider"), "{err}");
+}

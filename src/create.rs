@@ -220,7 +220,7 @@ pub async fn start(
     if input.prompt.trim().is_empty() || !(5..=120).contains(&input.seconds) {
         return Err(AppError::bad("Enter a prompt and choose 5 to 120 seconds"));
     }
-    if ai::load(&st).chat_model.trim().is_empty() {
+    if !ai::chat_ready(&ai::load(&st)) {
         return Err(AppError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "Choose a chat model in AI settings",

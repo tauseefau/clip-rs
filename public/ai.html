@@ -30,12 +30,18 @@
         <option value="openai">OpenAI</option>
         <option value="openrouter">OpenRouter</option>
         <option value="custom">Custom</option>
+        <option value="claude-code">Claude Code (CLI)</option>
+        <option value="codex">Codex (CLI)</option>
+        <option value="opencode">opencode (CLI)</option>
       </select>
+      <p id="cliNote" hidden>Kinemara runs this program on your PC (or in WSL) with its own sign-in, text only: it cannot change files. Leave the model empty to use the program's default.</p>
+      <div id="httpFields">
       <label>Base URL<input type="url" name="base_url" required></label>
       <label>API key<input type="password" id="secret" autocomplete="new-password" placeholder="Leave blank to keep the current key"></label>
       <p id="keyStatus"></p>
       <p>All providers except Ollama use the saved key. KINEMARA_AI_KEY overrides the saved key.</p>
       <label class="check"><input type="checkbox" id="clear"> Clear saved key on save</label>
+      </div>
       <label>Chat model<input name="chat_model" list="models"></label>
       <datalist id="models"></datalist>
       <button type="button" class="btn" id="list">List models</button>
@@ -93,10 +99,18 @@
       custom: ''
     };
     let dirty = false;
+    const isCli = p => ['claude-code', 'codex', 'opencode'].includes(p);
+    function showProvider() {
+      const cli = isCli($('preset').value);
+      $('httpFields').hidden = cli;
+      $('cliNote').hidden = !cli;
+      form.elements.base_url.required = !cli;
+    }
     form.oninput = () => { dirty = true; };
     $('preset').onchange = () => {
-      form.elements.base_url.value = urls[$('preset').value];
+      form.elements.base_url.value = urls[$('preset').value] ?? '';
       $('models').replaceChildren();
+      showProvider();
     };
     $('clear').onchange = () => { $('secret').disabled = $('clear').checked; };
 
@@ -163,6 +177,9 @@
         $('speechSecret').disabled = $('speechClear').checked = false;
         $('secret').value = '';
         $('secret').disabled = $('clear').checked = dirty = false;
+        if (isCli(data.preset)) {
+          try { await listModels(); } catch (error) { return 'Settings saved. ' + error.message; }
+        }
         const model = form.elements.chat_model.value;
         const known = [...$('models').options].map(o => o.value);
         if (known.length && model && !known.includes(model)) return `Settings saved. "${model}" is not in the model list; check the name.`;
@@ -177,6 +194,7 @@
       // would make the datalist filter every option out
       const typed = form.elements.chat_model.value.trim().toLowerCase();
       if (!ids.some(id => id.toLowerCase().includes(typed))) form.elements.chat_model.value = '';
+      if (!ids.length && isCli($('preset').value)) return 'Type a model name, or leave it empty for the default.';
       return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
     }
     $('list').onclick = () => run(listModels);
@@ -188,8 +206,9 @@
         if (field.name) field.value = data[field.name];
       }
       showSpeech();
+      showProvider();
       keyStatus(data);
-      if (data.preset === 'ollama' || data.has_key) {
+      if (data.preset === 'ollama' || data.has_key || isCli(data.preset)) {
         form.inert = false;
         return listModels().catch(error => error.message);
       }
