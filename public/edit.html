@@ -286,7 +286,7 @@
         </div>
         <ul id="sfxList" class="muted"></ul>
         <h3>Re-voice</h3>
-        <p class="muted">Replace what is said between two times with your speech provider reading new text. Ask AI can do this from the transcript too.</p>
+        <p class="muted">Replace what is said between two times (seconds into the edited clip, as for captions) with your speech provider reading new text. Allow about one second for every two or three words. Ask AI can do this from the transcript too.</p>
         <div class="edit-row">
           <label for="rvStart">From</label><input id="rvStart" type="number" min="0" step="0.1" style="width:6em">
           <label for="rvEnd">to</label><input id="rvEnd" type="number" min="0" step="0.1" style="width:6em">
@@ -574,15 +574,15 @@
     }
 
     async function cleanSpeech() {
-      const trim = { start: Number($('start').value), end: Number($('end').value) };
       $('cleanSpeech').disabled = true;
       try {
-        const { cuts, note } = await request(`${api}/clean`, {
+        // the server cuts the ums and moves captions, effects and re-voiced parts with the cuts
+        const { edit, note } = await request(`${api}/clean`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...trim, cuts: trimmedCuts() })
+          body: JSON.stringify({ edit: formState() })
         });
-        keeps = fromTrimmedCuts(cuts, trim);
-        showCuts();
+        restore(JSON.stringify(edit));
+        lastCommit = 0;
         commit();
         $('markReadout').textContent = note;
       } finally {
@@ -877,6 +877,8 @@
       const start = Number($('rvStart').value), end = Number($('rvEnd').value), text = $('rvText').value.trim();
       if (!(end > start) || !text) return showError('Give a start, a later end and some text to re-voice.');
       if (revoice.some((r) => start < r.end && end > r.start)) return showError('Re-voiced parts must not overlap.');
+      const words = text.split(/\s+/).length;
+      if (words / (end - start) > 3.2) showError(`About ${Math.ceil(words / 2.6)} s is needed for ${words} words; the end may be cut off. Make the part longer or the text shorter.`);
       revoice.push({ start, end, text });
       revoice.sort((a, b) => a.start - b.start);
       $('rvText').value = '';

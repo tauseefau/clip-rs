@@ -468,6 +468,10 @@ pub async fn ai_edit(
     }
     let duration = st.get_recording(&id)?.duration_ms as f64 / 1000.0;
     let segments = crate::transcribe::cached(&st,&id)?.unwrap_or_else(||json!([]));
+    // the model writes kept-timeline times, so give it the transcript on that timeline
+    let n = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let cuts: Vec<(f64, f64)> = input.edit["cuts"].as_array().into_iter().flatten().map(|c| (n(&c[0]), n(&c[1]))).collect();
+    let segments = crate::clean::kept_segments(&segments, n(&input.edit["trim"]["start"]), &cuts);
     let mut transcript = segments.to_string();
     let note = if let Some((end,_)) = transcript.char_indices().nth(60_000) {
         transcript.truncate(end);
@@ -475,7 +479,7 @@ pub async fn ai_edit(
     } else if transcript == "[]" {
         "No transcript available. AI used the duration and current edit."
     } else { "" };
-    let content = format!("Instruction: {}\nDuration (seconds): {duration}\nCurrent edit: {}\nTranscript segments: {transcript}",input.instruction,input.edit);
+    let content = format!("Instruction: {}\nDuration (seconds): {duration}\nCurrent edit: {}\nTranscript segments (kept timeline, seconds): {transcript}",input.instruction,input.edit);
     let reply = chat(&st,vec![json!({"role":"system","content":EDIT_SYSTEM}),json!({"role":"user","content":content})]).await?;
     let invalid = || AppError::new(StatusCode::UNPROCESSABLE_ENTITY,"AI did not return a valid edit object");
     let start = reply.find('{').ok_or_else(invalid)?;
@@ -487,13 +491,11 @@ pub async fn ai_edit(
     let mut edit = crate::render::check_edit(&st,&payload).map_err(unprocessable)?;
     let mut note = note.to_string();
     if clean {
-        // filler words and long pauses are cut in code from word timings, not guessed by the model
-        let n = |v: &Value| v.as_f64().unwrap_or(0.0);
-        let cuts: Vec<(f64, f64)> = edit["cuts"].as_array().into_iter().flatten().map(|c| (n(&c[0]), n(&c[1]))).collect();
-        let (cuts, clean_note) = crate::clean::apply(&st, &id, n(&edit["trim"]["start"]), n(&edit["trim"]["end"]), &cuts);
-        edit["cuts"] = json!(cuts.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>());
+        // filler words and long pauses are cut in code from word timings, not guessed by the model;
+        // captions, effects and re-voiced parts move with the cuts
+        let clean_note = crate::clean::clean_edit(&st, &id, &mut edit);
         edit = crate::render::check_edit(&st, &edit).map_err(unprocessable)?;
-        note = clean_note;
+        note = [note.as_str(), clean_note.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
     }
     if secret.is_some_and(|key| edit.to_string().contains(&key)) {
         return Err(invalid());
@@ -645,11 +647,15 @@ pub fn speech_ready(st: &AppState) -> AppResult<(AiSettings, Option<String>)> {
 
 /// A cache key for re-voiced speech: same text, voice and model give the same audio.
 pub fn speech_cache_key(st: &AppState, text: &str) -> String {
-    use std::hash::{Hash, Hasher};
     let (cfg, _) = speech_provider(st);
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    (text, &cfg.preset, &cfg.base_url, &cfg.tts_model, &cfg.voice).hash(&mut h);
-    format!("{:016x}", h.finish())
+    // FNV-1a: stable across builds, unlike DefaultHasher, so an update keeps the paid-for speech
+    let mut h: u64 = 0xcbf29ce484222325;
+    for part in [text, &cfg.preset, &cfg.base_url, &cfg.tts_model, &cfg.voice] {
+        for b in part.bytes().chain([0u8]) {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    format!("{h:016x}")
 }
 
 pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult<Vec<u8>> {

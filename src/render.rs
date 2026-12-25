@@ -603,7 +603,8 @@ fn revoice_filter(i: usize, index: usize, secs: f64, start: f64, end: f64, speed
     let slot = (end - start) / speed;
     let tempo = (secs / slot).clamp(1.0, 1.25);
     let ms = (start / speed * 1000.0).round();
-    format!("[{index}:a:0]atempo={tempo},atrim=duration={slot},adelay={ms}:all=1,apad,atrim=duration={output_seconds}[rv{i}]")
+    let fade = ((slot - 0.05).max(0.0) * 1000.0).round() / 1000.0;
+    format!("[{index}:a:0]atempo={tempo},atrim=duration={slot},afade=t=out:st={fade}:d=0.05,adelay={ms}:all=1,apad,atrim=duration={output_seconds}[rv{i}]")
 }
 
 /// Speech for one re-voiced part, cached in <data>/revoice by text, voice and model.
@@ -612,7 +613,9 @@ async fn revoice_file(st: &AppState, text: &str) -> AppResult<std::path::PathBuf
     if !path.is_file() {
         let audio = crate::ai::speech(st, text, None).await?;
         tokio::fs::create_dir_all(path.parent().unwrap()).await?;
-        tokio::fs::write(&path, audio).await?;
+        let part = path.with_extension("part"); // a killed write never leaves a short file in the cache
+        tokio::fs::write(&part, audio).await?;
+        tokio::fs::rename(&part, &path).await?;
     }
     Ok(path)
 }
@@ -624,7 +627,9 @@ async fn sfx_file(st: &AppState, id: &str) -> AppResult<std::path::PathBuf> {
         let bytes = crate::PublicAssets::get(&format!("sfx/{id}.mp3"))
             .ok_or_else(|| AppError::bad(format!("Unknown sound effect: {id}")))?;
         tokio::fs::create_dir_all(path.parent().unwrap()).await?;
-        tokio::fs::write(&path, bytes.data.as_ref()).await?;
+        let part = path.with_extension("part");
+        tokio::fs::write(&part, bytes.data.as_ref()).await?;
+        tokio::fs::rename(&part, &path).await?;
     }
     Ok(path)
 }
@@ -947,6 +952,20 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
             agraph.push(format!("{vc}volume=0:enable='{}'[voicemuted]", ranges.join("+")));
             voice = Some("[voicemuted]".into());
         }
+        // re-voiced speech joins the voice before music, so ducking lowers the music under it too
+        if !v.revoice.is_empty() {
+            let mut parts: Vec<String> = voice.iter().cloned().collect();
+            for (i, r) in v.revoice.iter().enumerate() {
+                let file = revoice_file(&st, &r.text).await?;
+                let secs = crate::util::ffprobe_duration(&st, &file).await;
+                let index = inputs.iter().filter(|a| *a == "-i").count();
+                inputs.extend(["-i".into(), file.to_string_lossy().to_string()]);
+                agraph.push(revoice_filter(i, index, if secs.is_finite() { secs } else { 0.0 }, r.start, r.end, v.speed, output_seconds));
+                parts.push(format!("[rv{i}]"));
+            }
+            agraph.push(format!("{}amix=inputs={}:duration=longest:normalize=0[voicenew]", parts.concat(), parts.len()));
+            voice = Some("[voicenew]".into());
+        }
         let mut audio: Vec<String> = Vec::new();
         if let Some(vc) = &voice {
             audio.push(vc.clone());
@@ -959,7 +978,7 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
             inputs.push(demuxer.into());
             inputs.push("-i".into());
             inputs.push(st.music.join(format!("{}.{}", track.id, track.ext)).to_string_lossy().to_string());
-            let music_index = if v.watermark.is_some() { 2 } else { 1 };
+            let music_index = inputs.iter().filter(|a| *a == "-i").count() - 1; // the input just added
             agraph.push(format!(
                 "[{music_index}:a:0]atrim=duration={output_seconds},volume={}[bed]",
                 music.volume
@@ -977,14 +996,6 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
             } else {
                 audio.push("[bed]".into());
             }
-        }
-        for (i, r) in v.revoice.iter().enumerate() {
-            let file = revoice_file(&st, &r.text).await?;
-            let secs = crate::util::ffprobe_duration(&st, &file).await;
-            let index = inputs.iter().filter(|a| *a == "-i").count();
-            inputs.extend(["-i".into(), file.to_string_lossy().to_string()]);
-            agraph.push(revoice_filter(i, index, if secs.is_finite() { secs } else { 0.0 }, r.start, r.end, v.speed, output_seconds));
-            audio.push(format!("[rv{i}]"));
         }
         for (i, x) in v.sfx.iter().enumerate() {
             let file = sfx_file(&st, &x.id).await?;
@@ -1162,6 +1173,29 @@ pub async fn cancel_render_job(State(st): State<AppState>, AxPath(job_id): AxPat
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
+/// Keep ranges the validator accepts: pieces of at least 0.1 s, at most 200 (closest pieces merged).
+pub fn cap_cuts(cuts: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    let mut cuts: Vec<(f64, f64)> = cuts
+        .into_iter()
+        .filter(|(a, b)| b - a >= 0.1)
+        .map(|(a, b)| (round_ms(a), round_ms(b)))
+        .collect();
+    while cuts.len() > 200 && cuts.len() >= 2 {
+        let mut idx = 0usize;
+        let mut best = f64::INFINITY;
+        for j in 0..cuts.len() - 1 {
+            let gap = cuts[j + 1].0 - cuts[j].1;
+            if gap < best {
+                best = gap;
+                idx = j;
+            }
+        }
+        let merged_cut = (cuts[idx].0, cuts[idx + 1].1);
+        cuts.splice(idx..=idx + 1, [merged_cut]);
+    }
+    cuts
+}
+
 fn round_ms(t: f64) -> f64 {
     (t * 1000.0).round() / 1000.0
 }
@@ -1194,25 +1228,7 @@ fn keep_ranges(silences: Vec<(f64, f64)>, start: f64, end: f64) -> Vec<(f64, f64
     if cursor < length {
         keep.push((cursor, length));
     }
-    let mut cuts: Vec<(f64, f64)> = keep
-        .into_iter()
-        .filter(|(a, b)| b - a >= 0.1)
-        .map(|(a, b)| (round_ms(a), round_ms(b)))
-        .collect();
-    while cuts.len() > 200 && cuts.len() >= 2 {
-        let mut idx = 0usize;
-        let mut best = f64::INFINITY;
-        for j in 0..cuts.len() - 1 {
-            let gap = cuts[j + 1].0 - cuts[j].1;
-            if gap < best {
-                best = gap;
-                idx = j;
-            }
-        }
-        let merged_cut = (cuts[idx].0, cuts[idx + 1].1);
-        cuts.splice(idx..=idx + 1, [merged_cut]);
-    }
-    cuts
+    cap_cuts(keep)
 }
 
 fn extract_silences(stderr: &str) -> Vec<(f64, f64)> {
@@ -1717,6 +1733,7 @@ mod tests {
         assert!(f.contains("atempo=1.25"), "{f}");
         assert!(f.contains("atrim=duration=2"), "{f}");
         assert!(f.contains("adelay=1000:all=1"), "{f}");
+        assert!(f.contains("afade=t=out:st=1.95:d=0.05"), "a cut-off part fades instead of clicking: {f}");
         // shorter speech is never slowed down
         assert!(revoice_filter(0, 4, 1.0, 1.0, 3.0, 1.0, 10.0).contains("atempo=1,"));
     }
@@ -1787,6 +1804,26 @@ mod tests {
             assert!((crate::util::ffprobe_duration(&st, &out).await - 4.0).abs() < 0.2);
         }
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "second render reuses the cached speech");
+        // with music and ducking: the graph must still be valid (re-voice is mixed into the voice before ducking)
+        let bed = tokio::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", "-f", "mp3", "pipe:1"])
+            .output().await.unwrap().stdout;
+        std::fs::write(st.music.join("m1.mp3"), &bed).unwrap();
+        st.db.lock().unwrap().execute("INSERT INTO music (id, name, ext, size) VALUES ('m1','bed','mp3',?1)", [bed.len() as i64]).unwrap();
+        let mut with_music = edit.clone();
+        with_music["music"] = json!({"id": "m1", "volume": 0.5});
+        with_music["duck"] = json!(true);
+        with_music["sfx"] = json!([{"id": "pop", "at": 0.5, "volume": 1}]);
+        let job = call("POST", "/api/recordings/r/render".into(), with_music).await;
+        let job_id = job["jobId"].as_str().unwrap_or_else(|| panic!("{job}")).to_owned();
+        let done = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+            loop {
+                let s = call("GET", format!("/api/renders/{job_id}"), Value::Null).await;
+                if s["state"] == "done" || s["state"] == "error" { break s; }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        }).await.unwrap();
+        assert_eq!(done["state"], "done", "{done}");
     }
     #[test]
     fn sfx_past_end_rejected() {
