@@ -88,6 +88,7 @@
           <button id="cutOut" class="btn primary" type="button" disabled>Cut it out</button>
           <button id="clearMark" class="btn" type="button" hidden>Cancel</button>
           <button id="removeSilence" class="btn" type="button">Remove silence</button>
+          <button id="cleanSpeech" class="btn" type="button" title="Cuts filler words (um, uh) and pauses over 0.7 s, using the transcript's word timings">Remove ums and pauses</button>
         </div>
         <output id="markReadout" class="muted" aria-live="polite"></output>
         <div class="button-row">
@@ -550,6 +551,23 @@
         commit();
       } finally {
         $('removeSilence').disabled = false;
+      }
+    }
+
+    async function cleanSpeech() {
+      const trim = { start: Number($('start').value), end: Number($('end').value) };
+      $('cleanSpeech').disabled = true;
+      try {
+        const { cuts, note } = await request(`${api}/clean`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...trim, cuts: trimmedCuts() })
+        });
+        keeps = fromTrimmedCuts(cuts, trim);
+        showCuts();
+        commit();
+        $('markReadout').textContent = note;
+      } finally {
+        $('cleanSpeech').disabled = false;
       }
     }
 
@@ -1380,6 +1398,7 @@
     $('cutOut').addEventListener('click', cutOut);
     $('clearMark').addEventListener('click', clearMark);
     $('removeSilence').addEventListener('click', guarded(removeSilence));
+    $('cleanSpeech').addEventListener('click', guarded(cleanSpeech));
     $('cutRows').addEventListener('click', ({ target }) => {
       if (target.classList.contains('cut-remove')) removeKeep(Number(target.closest('.cut-row').dataset.index));
     });

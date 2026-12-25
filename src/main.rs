@@ -2,6 +2,7 @@ mod create;
 mod transcribe;
 mod ai;
 mod agent;
+mod clean;
 #[cfg(test)]
 mod ai_tests;
 mod media;
@@ -592,6 +593,7 @@ async fn delete_recording(State(st): State<AppState>, AxPath(id): AxPath<String>
     st.delete_recording(&id)?;
     st.waveforms.lock().unwrap().remove(&id);
     let _ = tokio::fs::remove_file(st.media.join(format!("{id}.webm"))).await;
+    clean::remove_words(&st, &id);
 
     // Webm first so no new build can start; a running one must land before its output can be removed.
     let outputs = [st.media.join(format!("{id}.mp4")), st.media.join(format!("{id}.jpg"))];
@@ -802,6 +804,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/brand/music", get(media::list_music).post(media::save_music))
         .route("/api/brand/music/{id}", get(media::serve_music).delete(media::delete_music))
         .route("/api/recordings/{id}/ai-edit", post(ai::ai_edit))
+        .route("/api/recordings/{id}/clean", post(clean::clean))
         .route("/api/recordings/{id}/transcribe", post(transcribe::start))
         .route("/api/recordings/{id}/transcript", get(transcribe::get))
         .route("/api/transcribe/{id}", get(transcribe::status))

@@ -158,6 +158,7 @@ async fn process(
                 .multipart(form))
         })
         .await?;
+        crate::clean::save_words(&st, &id, &if eleven { crate::clean::eleven_words(&response["words"]) } else { Vec::new() });
         let segments = if eleven {
             normalize(&word_lines(&response["words"]), false)
         } else {
@@ -177,14 +178,16 @@ async fn process(
             cfg.whisper_model,
             "-f".into(),
             audio.to_string_lossy().into_owned(),
-            "-oj".into(),
+            "-ojf".into(), // full JSON: segments plus token timings for word-level cleaning
             "-of".into(),
             out.to_string_lossy().into_owned(),
         ];
         run(std::path::Path::new(&cfg.whisper_cli), &args, None)
             .await
             .ok_or_else(|| AppError::bad("whisper.cpp failed. Check AI settings."))?;
-        whisper_json(&tokio::fs::read_to_string(out.with_extension("json")).await?)
+        let raw = tokio::fs::read_to_string(out.with_extension("json")).await?;
+        crate::clean::save_words(&st, &id, &crate::clean::whisper_words(&serde_json::from_str(&raw).unwrap_or_default()));
+        whisper_json(&raw)
     };
     if segments.is_empty() {
         return Err(AppError::bad("No speech detected in this recording"));
