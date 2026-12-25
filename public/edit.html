@@ -285,6 +285,17 @@
           <button id="sfxAdd" class="btn" type="button">Add at playhead</button>
         </div>
         <ul id="sfxList" class="muted"></ul>
+        <h3>Re-voice</h3>
+        <p class="muted">Replace what is said between two times with your speech provider reading new text. Ask AI can do this from the transcript too.</p>
+        <div class="edit-row">
+          <label for="rvStart">From</label><input id="rvStart" type="number" min="0" step="0.1" style="width:6em">
+          <label for="rvEnd">to</label><input id="rvEnd" type="number" min="0" step="0.1" style="width:6em">
+          <button id="rvNow" class="btn" type="button">Use playhead</button>
+        </div>
+        <label for="rvText">Text</label>
+        <textarea id="rvText" maxlength="1000" rows="2"></textarea>
+        <div class="edit-row"><button id="rvAdd" class="btn" type="button">Add re-voice</button></div>
+        <ul id="rvList" class="muted"></ul>
         <label class="check"><input id="normalize" type="checkbox" checked> Normalise to -14 LUFS</label>
       </section>
 
@@ -848,6 +859,31 @@
       commit();
     }
 
+    let revoice = [];
+    function showRevoice() {
+      $('rvList').replaceChildren(...revoice.map((r, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${r.start.toFixed(1)}–${r.end.toFixed(1)} s: “${r.text}” `;
+        const remove = document.createElement('button');
+        remove.className = 'btn';
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => { revoice.splice(i, 1); showRevoice(); commit(); });
+        li.append(remove);
+        return li;
+      }));
+    }
+    function addRevoice() {
+      const start = Number($('rvStart').value), end = Number($('rvEnd').value), text = $('rvText').value.trim();
+      if (!(end > start) || !text) return showError('Give a start, a later end and some text to re-voice.');
+      if (revoice.some((r) => start < r.end && end > r.start)) return showError('Re-voiced parts must not overlap.');
+      revoice.push({ start, end, text });
+      revoice.sort((a, b) => a.start - b.start);
+      $('rvText').value = '';
+      showRevoice();
+      commit();
+    }
+
     function addCaption() {
       const now = trimmedTime();
       const length = keptLength();
@@ -1012,6 +1048,7 @@
         watermark: { corner, size: Number($('wmSize').value), opacity: Number($('wmOpacity').value), margin: WATERMARK_MARGIN },
         music: { id: $('musicTrack').value, volume: Number($('musicVolume').value) },
         sfx: sfx.map((x) => ({ ...x })),
+        revoice: revoice.map((r) => ({ ...r })),
       };
     }
 
@@ -1024,9 +1061,11 @@
     }
 
     // Trim and music id wait for setDuration and loadMusic: their controls cannot hold the value until then.
-    function applyDraft({ trim, cuts, background: color, overlays: savedOverlays, aspect: savedAspect, fit: savedFit, speed, normalize, denoise = false, duck = true, captions, captionStyle = {}, zooms = [], watermark, music, sfx: savedSfx = [] }) {
+    function applyDraft({ trim, cuts, background: color, overlays: savedOverlays, aspect: savedAspect, fit: savedFit, speed, normalize, denoise = false, duck = true, captions, captionStyle = {}, zooms = [], watermark, music, sfx: savedSfx = [], revoice: savedRevoice = [] }) {
       sfx = savedSfx.map((x) => ({ ...x }));
       showSfx();
+      revoice = savedRevoice.map((r) => ({ ...r }));
+      showRevoice();
       keeps = cuts ? fromTrimmedCuts(cuts, trim) : [[0, Infinity]]; // drafts from before cuts have none
       setBackground(color);
       for (const overlay of savedOverlays) draw(createOverlay(overlay));
@@ -1262,6 +1301,7 @@
         watermark: hasWatermark ? state.watermark : null,
         music: state.music.id ? state.music : null,
         sfx: state.sfx.filter((x) => x.at <= kept),
+        revoice: state.revoice.filter((r) => r.end <= kept + 0.001),
       };
       try {
         const { jobId } = await request(`${api}/render`, {
@@ -1402,6 +1442,12 @@
     $('addCaption').addEventListener('click', addCaption);
     fetch('/api/sfx').then((r) => r.json()).then((ids) => $('sfxPick').replaceChildren(...ids.map((id) => new Option(id, id)))).catch(() => {});
     $('sfxAdd').addEventListener('click', addSfx);
+    $('rvAdd').addEventListener('click', addRevoice);
+    $('rvNow').addEventListener('click', () => {
+      const now = (Math.round(trimmedTime() * 10) / 10).toFixed(1);
+      if (!$('rvStart').value || Number($('rvEnd').value) > 0) { $('rvStart').value = now; $('rvEnd').value = ''; }
+      else $('rvEnd').value = now;
+    });
     $('sfxPlay').addEventListener('click', () => new Audio(`/sfx/${$('sfxPick').value}.mp3`).play().catch(() => {}));
     $('captionRows').addEventListener('click', onCaptionClick);
     $('captionRows').addEventListener('input', drawCaption);

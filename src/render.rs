@@ -115,6 +115,13 @@ struct Sfx {
 }
 
 #[derive(Clone, Debug)]
+struct Revoice {
+    start: f64,
+    end: f64,
+    text: String,
+}
+
+#[derive(Clone, Debug)]
 struct MusicSel {
     id: String,
     volume: f64,
@@ -140,6 +147,7 @@ pub struct ValidatedEdit {
     music: Option<MusicSel>,
     track: Option<crate::state::MusicRow>,
     sfx: Vec<Sfx>,
+    revoice: Vec<Revoice>,
     edit_json: String,
 }
 
@@ -508,6 +516,34 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
         sfx.push(Sfx { id: id.to_string(), at, volume });
     }
 
+    let rv_rows = match payload.get("revoice").filter(|v| !v.is_null()) {
+        None => Vec::new(),
+        Some(v) => v.as_array().cloned().ok_or_else(|| AppError::bad("Re-voice must be a list"))?,
+    };
+    if rv_rows.len() > 20 {
+        return Err(AppError::bad("At most 20 re-voiced parts"));
+    }
+    let mut revoice: Vec<Revoice> = Vec::new();
+    for row in &rv_rows {
+        let a = finite(row.get("start"), "Re-voice start")?;
+        let b = finite(row.get("end"), "Re-voice end")?;
+        let text = row.get("text").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+        if b <= a {
+            return Err(AppError::bad("Re-voice end must be after its start"));
+        }
+        if a < 0.0 || b > kept + 1e-6 {
+            return Err(AppError::bad("Re-voice must lie inside the video"));
+        }
+        if text.is_empty() || text.chars().count() > 1000 {
+            return Err(AppError::bad("Re-voice text must be 1 to 1000 characters"));
+        }
+        revoice.push(Revoice { start: a, end: b, text });
+    }
+    revoice.sort_by(|x, y| x.start.total_cmp(&y.start));
+    if revoice.windows(2).any(|w| w[1].start < w[0].end) {
+        return Err(AppError::bad("Re-voice parts must not overlap"));
+    }
+
     let edit_json = serde_json::to_string(&json!({
         "trim": { "start": start, "end": end },
         "cuts": cuts.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(),
@@ -532,6 +568,7 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
         })),
         "music": music.as_ref().map(|m| json!({ "id": m.id, "volume": m.volume })),
         "sfx": sfx.iter().map(|x| json!({ "id": x.id, "at": x.at, "volume": x.volume })).collect::<Vec<_>>(),
+        "revoice": revoice.iter().map(|r| json!({ "start": r.start, "end": r.end, "text": r.text })).collect::<Vec<_>>(),
     }))
     .unwrap_or_default();
 
@@ -555,8 +592,29 @@ fn validate_edit(st: &AppState, payload: &Value) -> AppResult<ValidatedEdit> {
         music,
         track,
         sfx,
+        revoice,
         edit_json,
     })
+}
+
+/// Filter for re-voiced speech input `index` (`secs` long) filling start..end of the kept timeline: sped up to
+/// at most 1.25x to fit (never slowed), cut at the end of its slot, placed at its start, padded to the output.
+fn revoice_filter(i: usize, index: usize, secs: f64, start: f64, end: f64, speed: f64, output_seconds: f64) -> String {
+    let slot = (end - start) / speed;
+    let tempo = (secs / slot).clamp(1.0, 1.25);
+    let ms = (start / speed * 1000.0).round();
+    format!("[{index}:a:0]atempo={tempo},atrim=duration={slot},adelay={ms}:all=1,apad,atrim=duration={output_seconds}[rv{i}]")
+}
+
+/// Speech for one re-voiced part, cached in <data>/revoice by text, voice and model.
+async fn revoice_file(st: &AppState, text: &str) -> AppResult<std::path::PathBuf> {
+    let path = st.data.join("revoice").join(format!("{}.mp3", crate::ai::speech_cache_key(st, text)));
+    if !path.is_file() {
+        let audio = crate::ai::speech(st, text, None).await?;
+        tokio::fs::create_dir_all(path.parent().unwrap()).await?;
+        tokio::fs::write(&path, audio).await?;
+    }
+    Ok(path)
 }
 
 /// The built-in effect as a file ffmpeg can read: copied out of the app once, into <data>/sfx.
@@ -719,6 +777,9 @@ pub async fn start_render(State(st): State<AppState>, AxPath(source_id): AxPath<
     let source = st.get_recording(&source_id)?;
     let payload = read_json(req).await?;
     let validated = validate_edit(&st, &payload)?;
+    if !validated.revoice.is_empty() {
+        crate::ai::speech_ready(&st)?; // say so now, not after a long render
+    }
     let job_id = Uuid::new_v4().to_string();
     let job = Arc::new(RenderJob {
         state: Mutex::new(JobState {
@@ -880,6 +941,12 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
                 voice = Some("[voiceclean]".into());
             }
         }
+        if let (Some(vc), false) = (&voice, v.revoice.is_empty()) {
+            let ranges: Vec<String> = v.revoice.iter()
+                .map(|r| format!("between(t,{},{})", r.start / v.speed, r.end / v.speed)).collect();
+            agraph.push(format!("{vc}volume=0:enable='{}'[voicemuted]", ranges.join("+")));
+            voice = Some("[voicemuted]".into());
+        }
         let mut audio: Vec<String> = Vec::new();
         if let Some(vc) = &voice {
             audio.push(vc.clone());
@@ -910,6 +977,14 @@ async fn run_render(st: AppState, job: Arc<RenderJob>, source: Recording, v: Val
             } else {
                 audio.push("[bed]".into());
             }
+        }
+        for (i, r) in v.revoice.iter().enumerate() {
+            let file = revoice_file(&st, &r.text).await?;
+            let secs = crate::util::ffprobe_duration(&st, &file).await;
+            let index = inputs.iter().filter(|a| *a == "-i").count();
+            inputs.extend(["-i".into(), file.to_string_lossy().to_string()]);
+            agraph.push(revoice_filter(i, index, if secs.is_finite() { secs } else { 0.0 }, r.start, r.end, v.speed, output_seconds));
+            audio.push(format!("[rv{i}]"));
         }
         for (i, x) in v.sfx.iter().enumerate() {
             let file = sfx_file(&st, &x.id).await?;
@@ -1619,6 +1694,99 @@ mod tests {
         assert_eq!(done["state"], "done", "{done}");
         let out = st.media.join(format!("{}.webm", done["id"].as_str().unwrap()));
         assert!(crate::util::ffprobe_has_audio(&st, &out).await);
+    }
+    #[test]
+    fn revoice_validates() {
+        let (_dir, state) = crate::tests::test_state(None);
+        let ok = json!({"trim": {"start": 0, "end": 5}, "revoice": [{"start": 1, "end": 2.5, "text": "Hello there"}]});
+        assert_eq!(validate_edit(&state, &ok).unwrap().revoice.len(), 1);
+        for (bad, msg) in [
+            (json!([{"start": 2, "end": 1, "text": "x"}]), "Re-voice end must be after its start"),
+            (json!([{"start": 4, "end": 6, "text": "x"}]), "Re-voice must lie inside the video"),
+            (json!([{"start": 1, "end": 2, "text": " "}]), "Re-voice text must be 1 to 1000 characters"),
+            (json!([{"start": 1, "end": 3, "text": "a"}, {"start": 2, "end": 4, "text": "b"}]), "Re-voice parts must not overlap"),
+        ] {
+            let edit = json!({"trim": {"start": 0, "end": 5}, "revoice": bad});
+            assert_eq!(validate_edit(&state, &edit).err().unwrap().message, msg);
+        }
+    }
+    #[test]
+    fn revoice_filter_fits_range() {
+        // 3 s of speech for a 2 s slot: sped up to the 1.25x limit, then cut to 2 s, placed at 1 s
+        let f = revoice_filter(0, 4, 3.0, 1.0, 3.0, 1.0, 10.0);
+        assert!(f.contains("atempo=1.25"), "{f}");
+        assert!(f.contains("atrim=duration=2"), "{f}");
+        assert!(f.contains("adelay=1000:all=1"), "{f}");
+        // shorter speech is never slowed down
+        assert!(revoice_filter(0, 4, 1.0, 1.0, 3.0, 1.0, 10.0).contains("atempo=1,"));
+    }
+    #[tokio::test]
+    async fn revoice_needs_speech_api() {
+        use axum::body::Body;
+        use tower::ServiceExt;
+        let (_dir, st) = crate::tests::test_state(None);
+        st.insert_recording("r", "test", 0, 5000, 1, "video/webm", None, None, None).unwrap();
+        std::fs::write(st.media.join("r.webm"), b"x").unwrap();
+        let edit = json!({"trim": {"start": 0, "end": 5}, "revoice": [{"start": 1, "end": 2, "text": "Hi"}]});
+        let req = axum::http::Request::builder().method("POST").uri("/api/recordings/r/render")
+            .header("host", "localhost:4321").header("content-type", "application/json")
+            .body(Body::from(edit.to_string())).unwrap();
+        let res = crate::build_router(st.clone()).oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 503);
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn render_with_revoice() {
+        use axum::body::{to_bytes, Body};
+        use axum::{routing::post, Router};
+        use tower::ServiceExt;
+        let (_dir, st) = crate::tests::test_state(None);
+        let ok = tokio::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=size=160x90:rate=25:duration=4", "-f", "lavfi", "-i", "sine=duration=4",
+                   "-c:v", "libvpx", "-c:a", "libopus", "-shortest"])
+            .arg(st.media.join("r.webm")).status().await.unwrap();
+        assert!(ok.success());
+        st.insert_recording("r", "test", 0, 4000, 1, "video/webm", None, None, None).unwrap();
+        let tts = tokio::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=800:duration=3", "-f", "mp3", "pipe:1"])
+            .output().await.unwrap().stdout;
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        let router = Router::new().route("/v1/audio/speech", post(move || {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let tts = tts.clone();
+            async move { tts }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let call = |method: &str, uri: String, body: Value| {
+            let req = axum::http::Request::builder().method(method).uri(uri)
+                .header("host", "localhost:4321").header("content-type", "application/json")
+                .body(Body::from(body.to_string())).unwrap();
+            let router = crate::build_router(st.clone());
+            async move {
+                let res = router.oneshot(req).await.unwrap();
+                serde_json::from_slice::<Value>(&to_bytes(res.into_body(), 100000).await.unwrap()).unwrap()
+            }
+        };
+        call("POST", "/api/ai/settings".into(), json!({"preset":"custom","base_url":url,"chat_model":"c","tts_model":"tts","voice":"v","key":"mock-key-1"})).await;
+        let edit = json!({"trim": {"start": 0, "end": 4}, "normalize": false, "revoice": [{"start": 1, "end": 3, "text": "Hello again"}]});
+        for _ in 0..2 {
+            let job = call("POST", "/api/recordings/r/render".into(), edit.clone()).await;
+            let job_id = job["jobId"].as_str().unwrap_or_else(|| panic!("{job}")).to_owned();
+            let done = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+                loop {
+                    let s = call("GET", format!("/api/renders/{job_id}"), Value::Null).await;
+                    if s["state"] == "done" || s["state"] == "error" { break s; }
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+            }).await.unwrap();
+            assert_eq!(done["state"], "done", "{done}");
+            let out = st.media.join(format!("{}.webm", done["id"].as_str().unwrap()));
+            assert!((crate::util::ffprobe_duration(&st, &out).await - 4.0).abs() < 0.2);
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "second render reuses the cached speech");
     }
     #[test]
     fn sfx_past_end_rejected() {

@@ -454,6 +454,7 @@ const EDIT_SYSTEM: &str = "Edit the current video. Preserve unrelated settings. 
 Use seconds. trim:{start,end} is absolute in the recording. cuts:[[start,end],...] are ordered ranges to KEEP relative to trim start. Timed elements use the resulting kept timeline.
 Fields: background (#RRGGBB), overlays:[{text,x,y,size,color,font,bold,start,end}], zooms:[{start,end,level,x,y}], captions:[{start,end,text}], captionStyle:{size,position,look}, aspect (16:9,9:16,1:1), fit (pad,crop), speed (0.5 to 2), normalize, denoise and duck (booleans), watermark:null or {corner,size,opacity,margin}, music:null or {id,volume}. Only use existing assets.
 sfx:[{id,at,volume}] places built-in sound effects (at on the kept timeline, volume 0 to 2); ids: whoosh, swoosh, pop, click, ding, chime, notify, riser, thud, typing, shutter, swell.
+revoice:[{start,end,text}] replaces the speech in start..end (kept timeline, no overlaps) with the speech provider reading text; use the transcript to find the range and keep the wording unless asked to change it.
 To remove filler words (um, uh) or long pauses, set \"cleanSpeech\": true and leave cuts as they are: Kinemara finds them from word timings.";
 
 pub async fn ai_edit(
@@ -612,10 +613,8 @@ pub struct SpeechRequest {
     voice: Option<String>,
 }
 
-pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult<Vec<u8>> {
-    if text.trim().is_empty() || text.chars().count() > 4000 {
-        return Err(AppError::bad("Enter 1 to 4000 characters for voiceover"));
-    }
+/// The speech provider, if it can read text aloud; otherwise the reason, as a 503.
+pub fn speech_ready(st: &AppState) -> AppResult<(AiSettings, Option<String>)> {
     let (cfg, secret) = speech_provider(st);
     if cfg.speech_preset == "whisper" {
         return Err(AppError::new(
@@ -641,6 +640,23 @@ pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult
             "Choose a voice model in AI settings",
         ));
     }
+    Ok((cfg, secret))
+}
+
+/// A cache key for re-voiced speech: same text, voice and model give the same audio.
+pub fn speech_cache_key(st: &AppState, text: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let (cfg, _) = speech_provider(st);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (text, &cfg.preset, &cfg.base_url, &cfg.tts_model, &cfg.voice).hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+pub async fn speech(st: &AppState, text: &str, voice: Option<&str>) -> AppResult<Vec<u8>> {
+    if text.trim().is_empty() || text.chars().count() > 4000 {
+        return Err(AppError::bad("Enter 1 to 4000 characters for voiceover"));
+    }
+    let (cfg, secret) = speech_ready(st)?;
     let mut res = response(cfg, secret.as_deref(), 120, |client, cfg| {
         let voice = voice.filter(|v| !v.trim().is_empty()).unwrap_or(&cfg.voice);
         if cfg.preset == "elevenlabs" {
