@@ -1421,6 +1421,35 @@ async fn serve_metadata(st: &AppState, id: &str, format: &str) -> AppResult<Resp
     Ok(resp)
 }
 
+/// ffmpeg xfade name for a Stitch transition; None for a plain cut.
+fn transition_name(name: &str) -> Option<&'static str> {
+    match name {
+        "fade" => Some("fade"),
+        "fadeblack" => Some("fadeblack"),
+        "slide" => Some("slideleft"),
+        "wipe" => Some("wipeleft"),
+        _ => None,
+    }
+}
+
+/// Joins [v0][a0].. with `xfade`/`acrossfade` of `t` seconds into [v][a]; clip `k` lasts `durations[k]`.
+fn transition_graph(durations: &[f64], xfade: &str, t: f64) -> Vec<String> {
+    let mut g = Vec::new();
+    let (mut v, mut a) = ("[v0]".to_string(), "[a0]".to_string());
+    let mut running = durations[0];
+    for (k, d) in durations.iter().enumerate().skip(1) {
+        let offset = ((running - t) * 1000.0).round() / 1000.0;
+        g.push(format!("{v}[v{k}]xfade=transition={xfade}:duration={t}:offset={offset}[x{k}]"));
+        g.push(format!("{a}[a{k}]acrossfade=d={t}[y{k}]"));
+        v = format!("[x{k}]");
+        a = format!("[y{k}]");
+        running += d - t;
+    }
+    g.push(format!("{v}null[v]"));
+    g.push(format!("{a}anull[a]"));
+    g
+}
+
 pub async fn stitch(State(st): State<AppState>, req: Request) -> AppResult<Response> {
     let payload = read_json(req).await?;
     let raw_ids = match payload.get("ids").and_then(Value::as_array) {
@@ -1432,6 +1461,18 @@ pub async fn stitch(State(st): State<AppState>, req: Request) -> AppResult<Respo
     }
     let ids: Vec<String> = raw_ids.iter().map(|v| v.as_str().unwrap_or("").to_string()).collect();
     let title = payload.get("title").and_then(Value::as_str).unwrap_or("");
+    let transition = payload.get("transition").and_then(Value::as_str).unwrap_or("cut");
+    let xfade = transition_name(transition);
+    if xfade.is_none() && !matches!(transition, "cut" | "none") {
+        return Err(AppError::bad("Choose a transition: cut, fade, fadeblack, slide or wipe"));
+    }
+    let tsec = match payload.get("transitionSeconds") {
+        None | Some(Value::Null) => 0.5,
+        v => finite(v, "Transition length")?,
+    };
+    if xfade.is_some() && !in_range(tsec, 0.2, 2.0) {
+        return Err(AppError::bad("Transition length must be between 0.2 and 2 seconds"));
+    }
     let recordings: Vec<Recording> = ids.iter().map(|id| st.get_recording(id)).collect::<AppResult<_>>()?;
     for rec in &recordings {
         if !st.media.join(format!("{}.webm", rec.id)).exists() {
@@ -1477,20 +1518,41 @@ pub async fn stitch(State(st): State<AppState>, req: Request) -> AppResult<Respo
     }
     let w = (probes[0].width.unwrap() / 2) * 2;
     let h = (probes[0].height.unwrap() / 2) * 2;
+    // browser recordings often carry no duration in the file: fall back to the length Kinemara stored
+    let durations: Vec<f64> = probes.iter().zip(&recordings)
+        .map(|(p, r)| if p.duration.is_finite() && p.duration > 0.0 { p.duration } else { r.duration_ms as f64 / 1000.0 })
+        .collect();
+    if xfade.is_some() {
+        if let Some(i) = durations.iter().position(|d| *d < tsec + 0.1) {
+            return Err(AppError::bad(format!("Clip {} is too short for a {tsec} s transition", i + 1)));
+        }
+    }
+    // xfade needs the same frame rate and time base on both sides, and exact clip lengths for its offsets
+    let (vprep, aprep) = match xfade {
+        Some(_) => (",fps=30,settb=AVTB", ""),
+        None => ("", ""),
+    };
     let mut graph: Vec<String> = Vec::new();
     for (i, probe) in probes.iter().enumerate() {
+        let trim_v = if xfade.is_some() { format!(",trim=duration={},setpts=PTS-STARTPTS", durations[i]) } else { String::new() };
+        let trim_a = if xfade.is_some() { format!(",atrim=duration={},asetpts=PTS-STARTPTS", durations[i]) } else { String::new() };
         graph.push(format!(
-            "[{i}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{i}]"
+            "[{i}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p{vprep}{trim_v}[v{i}]"
         ));
         if probe.audio {
-            graph.push(format!("[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{i}]"));
+            graph.push(format!("[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo{aprep}{trim_a}[a{i}]"));
         } else {
-            let duration = if probe.duration.is_finite() { probe.duration } else { 0.1 };
+            let duration = durations[i].max(0.1);
             graph.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={duration}[a{i}]"));
         }
     }
-    let concat_inputs: String = (0..probes.len()).map(|i| format!("[v{i}][a{i}]")).collect();
-    graph.push(format!("{concat_inputs}concat=n={}:v=1:a=1[v][a]", probes.len()));
+    match xfade {
+        Some(name) => graph.extend(transition_graph(&durations, name, tsec)),
+        None => {
+            let concat_inputs: String = (0..probes.len()).map(|i| format!("[v{i}][a{i}]")).collect();
+            graph.push(format!("{concat_inputs}concat=n={}:v=1:a=1[v][a]", probes.len()));
+        }
+    }
 
     let mut args: Vec<String> = vec!["-y".into()];
     for source in &sources {
@@ -1824,6 +1886,44 @@ mod tests {
             }
         }).await.unwrap();
         assert_eq!(done["state"], "done", "{done}");
+    }
+    #[test]
+    fn transition_chain_offsets() {
+        // clips of 4, 3 and 5 s with 0.5 s crossfades: each join starts 0.5 s before the running end
+        let g = transition_graph(&[4.0, 3.0, 5.0], "fade", 0.5).join(";");
+        assert!(g.contains("[v0][v1]xfade=transition=fade:duration=0.5:offset=3.5[x1]"), "{g}");
+        assert!(g.contains("[x1][v2]xfade=transition=fade:duration=0.5:offset=6[x2]"), "{g}");
+        assert!(g.contains("[a0][a1]acrossfade=d=0.5[y1]"), "{g}");
+        assert!(g.ends_with("[x2]null[v];[y2]anull[a]"), "{g}");
+    }
+    #[test]
+    fn transition_names_are_checked() {
+        assert_eq!(transition_name("slide"), Some("slideleft"));
+        assert_eq!(transition_name("cut"), None);
+        assert_eq!(transition_name("bogus"), None);
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stitch_with_crossfade_overlaps_clips() {
+        use axum::body::{to_bytes, Body};
+        use tower::ServiceExt;
+        let (_dir, st) = crate::tests::test_state(None);
+        for (id, color, secs) in [("a", "red", "3"), ("b", "blue", "2")] {
+            let ok = tokio::process::Command::new("ffmpeg")
+                .args(["-loglevel", "error", "-f", "lavfi", "-i", &format!("color=c={color}:size=160x90:rate=25:duration={secs}"),
+                       "-f", "lavfi", "-i", &format!("sine=duration={secs}"), "-c:v", "libvpx", "-c:a", "libopus", "-shortest"])
+                .arg(st.media.join(format!("{id}.webm"))).status().await.unwrap();
+            assert!(ok.success());
+            st.insert_recording(id, id, 0, secs.parse::<i64>().unwrap() * 1000, 1, "video/webm", None, None, None).unwrap();
+        }
+        let req = axum::http::Request::builder().method("POST").uri("/api/stitch")
+            .header("host", "localhost:4321").header("content-type", "application/json")
+            .body(Body::from(json!({"ids": ["a", "b"], "transition": "fadeblack", "transitionSeconds": 0.5}).to_string())).unwrap();
+        let res = crate::build_router(st.clone()).oneshot(req).await.unwrap();
+        let body: Value = serde_json::from_slice(&to_bytes(res.into_body(), 100000).await.unwrap()).unwrap();
+        let out = st.media.join(format!("{}.webm", body["id"].as_str().unwrap_or_else(|| panic!("{body}"))));
+        let d = crate::util::ffprobe_duration(&st, &out).await;
+        assert!((d - 4.5).abs() < 0.15, "3 s + 2 s - 0.5 s overlap, got {d}");
     }
     #[test]
     fn sfx_past_end_rejected() {

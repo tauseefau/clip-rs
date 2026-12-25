@@ -31,7 +31,20 @@
       <h2 id="orderHeading">Stitch order</h2>
       <ol id="order"></ol>
     </section>
-    <div class="actions" style="margin-top:16px">
+    <div class="actions" style="margin-top:16px;flex-wrap:wrap;gap:12px">
+      <label>Transition <select id="transition">
+        <option value="cut">Cut</option>
+        <option value="fade">Crossfade</option>
+        <option value="fadeblack">Fade through black</option>
+        <option value="slide">Slide</option>
+        <option value="wipe">Wipe</option>
+      </select></label>
+      <label>Length <select id="transitionSeconds">
+        <option value="0.3">0.3 s</option>
+        <option value="0.5" selected>0.5 s</option>
+        <option value="1">1 s</option>
+        <option value="1.5">1.5 s</option>
+      </select></label>
       <button id="stitch" class="btn primary" type="button" disabled>Stitch selected</button>
       <span id="status" class="muted" role="status"></span>
     </div>
@@ -144,12 +157,13 @@
       $('stitch').disabled = true;
       $('status').textContent = 'Stitching… this may take a while.';
       try {
-        const { url } = await (await fetch('/api/stitch', {
+        const response = await fetch('/api/stitch', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ids }),
-        })).json();
-        if (!url) throw new Error('Stitch failed');
+          body: JSON.stringify({ ids, transition: $('transition').value, transitionSeconds: Number($('transitionSeconds').value) }),
+        });
+        const { url, error } = await response.json();
+        if (!url) throw new Error(error || 'Stitch failed');
         location.href = url;
       } catch (err) {
         showError(err.message);
