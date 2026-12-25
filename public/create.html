@@ -35,6 +35,12 @@
           <option value="music">Music</option>
           <option value="both">Voiceover + music</option>
         </select></label>
+        <label>Transition <select id="transition">
+          <option value="fade">Fade</option>
+          <option value="slide">Slide</option>
+          <option value="zoom">Zoom</option>
+          <option value="cut">Cut</option>
+        </select></label>
         <label id="musicPick" hidden>Track <select id="music"></select></label>
       </div>
       <p id="soundNote">No sound adds a silent audio track, so video sites accept the file. Voiceover uses the speech provider in AI settings; music comes from your music library (add tracks under Music on any video's Edit page) and plays quieter under a voiceover.</p>
@@ -81,7 +87,8 @@
           method:'POST', headers:{'content-type':'application/json'},
           body:JSON.stringify({prompt:$('prompt').value, seconds:$('seconds').valueAsNumber,
             aspect:$('aspect').value, voiceover:['voice','both'].includes($('sound').value),
-            music:['music','both'].includes($('sound').value) ? $('music').value : null})
+            music:['music','both'].includes($('sound').value) ? $('music').value : null,
+            transition:$('transition').value})
         });
         status.textContent = 'Rendering and importing…';
         while (true) {

@@ -90,7 +90,8 @@ impl Story {
     fn duration(&self) -> f64 {
         self.scenes.iter().map(|s| s.seconds).sum()
     }
-    fn html(&self, w: u32, h: u32) -> String {
+    /// `transition`: fade (through the background), slide, zoom or cut.
+    fn html(&self, w: u32, h: u32, transition: &str) -> String {
         let mut cards = String::new();
         let mut js = String::new();
         let mut t = 0.;
@@ -99,7 +100,16 @@ impl Story {
             let fade = (d / 4.).min(0.4);
             let end = t + d - fade;
             cards.push_str(&format!(r#"<section class="clip" id="scene{i}" data-start="{t}" data-duration="{d}" data-track-index="0"><div id="card{i}"><h1>{}</h1><p>{}</p></div></section>"#,escape(&s.text),escape(s.sub.as_deref().unwrap_or_default())));
-            js.push_str(&format!("tl.fromTo('#card{i}',{{opacity:0}},{{opacity:1,duration:{fade}}},{t}).to('#card{i}',{{opacity:0,duration:{fade}}},{end});"));
+            let (from, to) = match transition {
+                "slide" => ("{xPercent:100,opacity:0}", "{xPercent:-100,opacity:0"),
+                "zoom" => ("{scale:0.8,opacity:0}", "{scale:1.15,opacity:0"),
+                "cut" => ("", ""),
+                _ => ("{opacity:0}", "{opacity:0"),
+            };
+            if !from.is_empty() {
+                let shown = if transition == "fade" || from == "{opacity:0}" { "{opacity:1" } else { "{xPercent:0,scale:1,opacity:1" };
+                js.push_str(&format!("tl.fromTo('#card{i}',{from},{shown},duration:{fade},ease:'power2.out'}},{t}).to('#card{i}',{to},duration:{fade},ease:'power2.in'}},{end});"));
+            }
             t += d;
         }
         let size = if w == h { 54 } else { 72 };
@@ -209,6 +219,9 @@ pub struct Input {
     /// A track id from the music library, played under the video.
     #[serde(default)]
     music: Option<String>,
+    /// How cards change: fade (default), slide, zoom or cut.
+    #[serde(default)]
+    transition: Option<String>,
 }
 
 /// ffmpeg args that give `video` its sound: voice and/or music (looped, quieter under a voice, faded out),
@@ -256,6 +269,9 @@ pub async fn start(
         "1:1" => (1080, 1080),
         _ => return Err(AppError::bad("Invalid aspect")),
     };
+    if !matches!(input.transition.as_deref(), None | Some("fade" | "slide" | "zoom" | "cut")) {
+        return Err(AppError::bad("Choose a transition: fade, slide, zoom or cut"));
+    }
     if input.prompt.trim().is_empty() || !(5..=120).contains(&input.seconds) {
         return Err(AppError::bad("Enter a prompt and choose 5 to 120 seconds"));
     }
@@ -315,7 +331,7 @@ async fn queue(
             return Err(invalid("Unsafe provider response"));
         }
     }
-    let html = story.html(w, h);
+    let html = story.html(w, h, input.transition.as_deref().unwrap_or("fade"));
     let job = uuid::Uuid::new_v4().to_string();
     let dir = st.data.join("projects").join(&job);
     tokio::fs::create_dir_all(&dir).await?;
@@ -404,7 +420,7 @@ mod tests {
     }
     #[test]
     fn scene_text_is_escaped() {
-        let html = parse(&sample().to_string(), 10).unwrap().html(1080, 1920);
+        let html = parse(&sample().to_string(), 10).unwrap().html(1080, 1920, "fade");
         assert!(html.contains("&lt;/script&gt;&amp;&quot;&#39;"));
     }
     #[test]
@@ -469,6 +485,15 @@ mod tests {
         std::path::PathBuf::from(s)
     }
     #[test]
+    fn card_transitions_change_the_animation() {
+        let story = parse(&sample().to_string(), 10).unwrap();
+        assert!(story.html(1920, 1080, "fade").contains("opacity:0"));
+        assert!(story.html(1920, 1080, "slide").contains("xPercent:100"));
+        assert!(story.html(1920, 1080, "zoom").contains("scale:0.8"));
+        let cut = story.html(1920, 1080, "cut");
+        assert!(!cut.contains("opacity:0") && !cut.contains("xPercent"), "a cut has no animation");
+    }
+    #[test]
     fn mix_without_sound_adds_a_silent_track() {
         let a = mix_args(&p("v.mp4"), None, None, 10.0, &p("o.mp4")).join(" ");
         assert!(a.contains("anullsrc"), "{a}");
@@ -526,7 +551,7 @@ mod tests {
         std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut paths = vec![dir.path().to_owned()];
         paths.extend(std::env::split_paths(&path()));
-        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover, music };
+        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover, music, transition: None };
         let (_, Json(result)) = queue(st.clone(), input, 1920, 1080, std::env::join_paths(paths).unwrap()).await.unwrap();
         let job = result["job"].as_str().unwrap().to_owned();
         let done = timeout(Duration::from_secs(20), async {
@@ -560,7 +585,7 @@ mod tests {
             let (dir, st) = crate::tests::test_state(None);
             (st, dir)
         };
-        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover: false, music: Some("nope".into()) };
+        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover: false, music: Some("nope".into()), transition: None };
         let err = queue(st, input, 1920, 1080, path()).await.unwrap_err();
         assert!(err.message.contains("Music track not found"), "{}", err.message);
     }
@@ -623,6 +648,7 @@ exec ffmpeg -f lavfi -i color=size=160x90:duration=10 -c:v mpeg4 "$6"
             seconds: 10,
             voiceover: true,
             music: None,
+            transition: None,
         };
         let (_, Json(result)) = queue(
             st.clone(),
