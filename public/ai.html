@@ -106,7 +106,8 @@
       $('cliNote').hidden = !cli;
       form.elements.base_url.required = !cli;
     }
-    form.oninput = () => { dirty = true; };
+    let providerDirty = false; // listing models depends on the provider, URL and key, not the model box
+    form.oninput = event => { dirty = true; if (event.target.name !== 'chat_model') providerDirty = true; };
     $('preset').onchange = () => {
       form.elements.base_url.value = urls[$('preset').value] ?? '';
       $('models').replaceChildren();
@@ -176,7 +177,7 @@
         $('speechSecret').value = '';
         $('speechSecret').disabled = $('speechClear').checked = false;
         $('secret').value = '';
-        $('secret').disabled = $('clear').checked = dirty = false;
+        $('secret').disabled = $('clear').checked = dirty = providerDirty = false;
         if (isCli(data.preset)) {
           try { await listModels(); } catch (error) { return 'Settings saved. ' + error.message; }
         }
@@ -187,7 +188,7 @@
       });
     };
     async function listModels() {
-      if (dirty) return 'Save your settings first.';
+      if (providerDirty) return 'Save your settings first.';
       const ids = await api('models');
       $('models').replaceChildren(...ids.map(id => new Option(id, id)));
       // keep typed text that narrows the list ("dee" -> deepseek/...); a leftover model matching nothing
