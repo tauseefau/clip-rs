@@ -206,6 +206,45 @@ pub struct Input {
     seconds: u32,
     aspect: String,
     voiceover: bool,
+    /// A track id from the music library, played under the video.
+    #[serde(default)]
+    music: Option<String>,
+}
+
+/// ffmpeg args that give `video` its sound: voice and/or music (looped, quieter under a voice, faded out),
+/// or a silent track when there is neither, so players and uploads always find audio.
+fn mix_args(
+    video: &std::path::Path,
+    voice: Option<&std::path::Path>,
+    music: Option<&std::path::Path>,
+    seconds: f64,
+    out: &std::path::Path,
+) -> Vec<String> {
+    let mut a: Vec<String> = vec!["-y".into(), "-i".into(), video.to_string_lossy().into()];
+    if let Some(v) = voice {
+        a.extend(["-i".into(), v.to_string_lossy().into()]);
+    }
+    if let Some(m) = music {
+        a.extend(["-stream_loop".into(), "-1".into(), "-i".into(), m.to_string_lossy().into()]);
+    }
+    if voice.is_none() && music.is_none() {
+        a.extend(["-f".into(), "lavfi".into(), "-i".into(), "anullsrc=r=48000:cl=stereo".into()]);
+    }
+    let fade = format!("afade=t=out:st={}:d=2", (seconds - 2.0).max(0.0));
+    let filter = match (voice, music) {
+        (Some(_), Some(_)) => format!(
+            "[1:a]apad[v];[2:a]volume=0.2,{fade}[m];[v][m]amix=inputs=2:duration=first:normalize=0[a]"
+        ),
+        (Some(_), None) => "[1:a]apad[a]".into(),
+        (None, Some(_)) => format!("[1:a]volume=0.8,{fade}[a]"),
+        (None, None) => "[1:a]anull[a]".into(),
+    };
+    a.extend(
+        ["-filter_complex", &filter, "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-t"]
+            .map(String::from),
+    );
+    a.extend([seconds.to_string(), out.to_string_lossy().into()]);
+    a
 }
 pub async fn start(
     State(st): State<AppState>,
@@ -240,6 +279,10 @@ async fn queue(
     h: u32,
     render_path: std::ffi::OsString,
 ) -> AppResult<(StatusCode, Json<Value>)> {
+    let track = match input.music.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => Some(st.music_get(id).map_err(|_| AppError::bad("Music track not found"))?),
+        None => None,
+    };
     let narration = if input.voiceover {
         "Include narration fitting the duration (max 4000 characters)."
     } else {
@@ -298,38 +341,18 @@ async fn queue(
                 ("HYPERFRAMES_FFPROBE_PATH", st.ffprobe.as_os_str()),
             ];
             render(&dir, &render_path, &tools, Duration::from_secs(600)).await?;
-            let mut video = dir.join("render.mp4");
-            if narration.is_some() {
-                let duration = crate::util::ffprobe_duration(&st, &video).await;
-                if !duration.is_finite() || duration <= 0.0 {
-                    return Err(AppError::bad("Cannot determine rendered video duration"));
-                }
-                let mixed = dir.join("mixed.mp4");
-                let args = [
-                    "-i",
-                    &video.to_string_lossy(),
-                    "-i",
-                    &audio.to_string_lossy(),
-                    "-map",
-                    "0:v:0",
-                    "-map",
-                    "1:a:0",
-                    "-c:v",
-                    "copy",
-                    "-c:a",
-                    "aac",
-                    "-af",
-                    "apad",
-                    "-t",
-                    &duration.to_string(),
-                    &mixed.to_string_lossy(),
-                ]
-                .map(String::from);
-                crate::util::run(&st.ffmpeg, &args, None)
-                    .await
-                    .ok_or_else(|| AppError::bad("Could not mix narration"))?;
-                video = mixed;
+            let video = dir.join("render.mp4");
+            let duration = crate::util::ffprobe_duration(&st, &video).await;
+            if !duration.is_finite() || duration <= 0.0 {
+                return Err(AppError::bad("Cannot determine rendered video duration"));
             }
+            let mixed = dir.join("mixed.mp4");
+            let music = track.map(|t| st.music.join(format!("{}.{}", t.id, t.ext)));
+            let args = mix_args(&video, narration.map(|_| audio.as_path()), music.as_deref(), duration, &mixed);
+            crate::util::run(&st.ffmpeg, &args, None)
+                .await
+                .ok_or_else(|| AppError::bad("Could not add the sound"))?;
+            let video = mixed;
             media::import_mp4(&st, &video, &story.scenes[0].text).await
         }
         .await;
@@ -442,6 +465,105 @@ mod tests {
             .unwrap();
         assert_eq!(std::fs::read(dir.path().join("render.mp4")).unwrap(), b"ok");
     }
+    fn p(s: &str) -> std::path::PathBuf {
+        std::path::PathBuf::from(s)
+    }
+    #[test]
+    fn mix_without_sound_adds_a_silent_track() {
+        let a = mix_args(&p("v.mp4"), None, None, 10.0, &p("o.mp4")).join(" ");
+        assert!(a.contains("anullsrc"), "{a}");
+        assert!(a.contains("-t 10"), "{a}");
+    }
+    #[test]
+    fn mix_music_loops_and_fades_out() {
+        let a = mix_args(&p("v.mp4"), None, Some(&p("m.mp3")), 10.0, &p("o.mp4")).join(" ");
+        assert!(a.contains("-stream_loop -1 -i m.mp3"), "{a}");
+        assert!(a.contains("afade=t=out:st=8"), "{a}");
+    }
+    #[test]
+    fn mix_voice_and_music_puts_music_under_voice() {
+        let a = mix_args(&p("v.mp4"), Some(&p("voice.mp3")), Some(&p("m.mp3")), 10.0, &p("o.mp4")).join(" ");
+        assert!(a.contains("amix=inputs=2"), "{a}");
+        assert!(a.find("voice.mp3").unwrap() < a.find("m.mp3").unwrap(), "{a}");
+    }
+    #[cfg(unix)]
+    async fn run_job(voiceover: bool, with_music: bool) -> (AppState, Value, tempfile::TempDir) {
+        use axum::{routing::post, Router};
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, st) = crate::tests::test_state(None);
+        let mut story = sample();
+        story["narration"] = json!("Welcome");
+        let router = Router::new().route(
+            "/chat/completions",
+            post(move || async move { Json(json!({"choices":[{"message":{"content":story.to_string()}}]})) }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        std::fs::write(
+            st.data.join("ai.json"),
+            json!({"preset":"custom","base_url":url,"chat_model":"chat","tts_model":"tts"}).to_string(),
+        )
+        .unwrap();
+        let music = if with_music {
+            let out = Command::new("ffmpeg")
+                .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=3", "-f", "mp3", "pipe:1"])
+                .output()
+                .await
+                .unwrap();
+            let id = "m1".to_string();
+            std::fs::write(st.music.join("m1.mp3"), &out.stdout).unwrap();
+            st.db.lock().unwrap().execute(
+                "INSERT INTO music (id, name, ext, size) VALUES ('m1','bed','mp3',?1)",
+                [out.stdout.len() as i64],
+            ).unwrap();
+            Some(id)
+        } else {
+            None
+        };
+        let script = dir.path().join("npx");
+        std::fs::write(&script, "#!/bin/sh\nexec ffmpeg -f lavfi -i color=size=160x90:duration=10 -c:v mpeg4 \"$6\"\n").unwrap();
+        std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut paths = vec![dir.path().to_owned()];
+        paths.extend(std::env::split_paths(&path()));
+        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover, music };
+        let (_, Json(result)) = queue(st.clone(), input, 1920, 1080, std::env::join_paths(paths).unwrap()).await.unwrap();
+        let job = result["job"].as_str().unwrap().to_owned();
+        let done = timeout(Duration::from_secs(20), async {
+            loop {
+                let Json(status) = status(State(st.clone()), Param(job.clone())).await.unwrap();
+                if status["state"] != "running" {
+                    break status;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .unwrap();
+        (st, done, dir)
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn music_and_silent_jobs_have_an_audio_track() {
+        for with_music in [true, false] {
+            let (st, done, _dir) = run_job(false, with_music).await;
+            assert_eq!(done["state"], "done", "{done}");
+            let file = st.media.join(format!("{}.webm", done["recording_id"].as_str().unwrap()));
+            assert!(crate::util::ffprobe_has_audio(&st, &file).await, "music={with_music}");
+            assert!((crate::util::ffprobe_duration(&st, &file).await - 10.).abs() < 0.1);
+        }
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn unknown_music_track_is_rejected() {
+        let (st, _dir) = {
+            let (dir, st) = crate::tests::test_state(None);
+            (st, dir)
+        };
+        let input = Input { prompt: "intro".into(), aspect: "16:9".into(), seconds: 10, voiceover: false, music: Some("nope".into()) };
+        let err = queue(st, input, 1920, 1080, path()).await.unwrap_err();
+        assert!(err.message.contains("Music track not found"), "{}", err.message);
+    }
     #[cfg(unix)]
     #[tokio::test]
     async fn narrated_job_imports_with_audio() {
@@ -500,6 +622,7 @@ exec ffmpeg -f lavfi -i color=size=160x90:duration=10 -c:v mpeg4 "$6"
             aspect: "16:9".into(),
             seconds: 10,
             voiceover: true,
+            music: None,
         };
         let (_, Json(result)) = queue(
             st.clone(),

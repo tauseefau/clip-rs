@@ -29,8 +29,15 @@
       <div class="edit-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:12px 0">
         <label>Seconds <input id="seconds" type="number" min="5" max="120" value="10" required style="width:5em"></label>
         <label>Aspect <select id="aspect"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
-        <label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="voiceover"> Include voiceover</label>
+        <label>Sound <select id="sound">
+          <option value="none">No sound</option>
+          <option value="voice">Voiceover</option>
+          <option value="music">Music</option>
+          <option value="both">Voiceover + music</option>
+        </select></label>
+        <label id="musicPick" hidden>Track <select id="music"></select></label>
       </div>
+      <p id="soundNote">No sound adds a silent audio track, so video sites accept the file. Voiceover uses the speech provider in AI settings; music comes from your music library (add tracks under Music on any video's Edit page) and plays quieter under a voiceover.</p>
       <button class="btn primary" id="submit" disabled>Create video</button>
       <p role="status" id="status">Checking HyperFrames…</p>
       <a id="watch" hidden>Watch video</a>
@@ -53,8 +60,19 @@
       if (!response.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
+    const tracks = await fetch('/api/brand/music').then(r => r.ok ? r.json() : []).catch(() => []);
+    $('music').replaceChildren(...tracks.map(t => new Option(t.name, t.id)));
+    $('sound').onchange = () => {
+      const wantsMusic = ['music', 'both'].includes($('sound').value);
+      $('musicPick').hidden = !wantsMusic;
+      if (wantsMusic && !tracks.length) status.textContent = 'Your music library is empty: add a track under Music on a video\'s Edit page first.';
+    };
     $('creator').onsubmit = async event => {
       event.preventDefault();
+      if (['music', 'both'].includes($('sound').value) && !$('music').value) {
+        status.textContent = 'Your music library is empty: add a track under Music on a video\'s Edit page first.';
+        return;
+      }
       $('submit').disabled = true;
       $('watch').hidden = true;
       status.textContent = 'Writing scenes…';
@@ -62,7 +80,8 @@
         const {job} = await request('', {
           method:'POST', headers:{'content-type':'application/json'},
           body:JSON.stringify({prompt:$('prompt').value, seconds:$('seconds').valueAsNumber,
-            aspect:$('aspect').value, voiceover:$('voiceover').checked})
+            aspect:$('aspect').value, voiceover:['voice','both'].includes($('sound').value),
+            music:['music','both'].includes($('sound').value) ? $('music').value : null})
         });
         status.textContent = 'Rendering and importing…';
         while (true) {
