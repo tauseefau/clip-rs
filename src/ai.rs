@@ -328,9 +328,22 @@ async fn response(
             "Provider refused access. Check your API key.",
         )),
         status if status.is_success() => Ok(response),
-        _ => Err(provider_error(
-            "Provider rejected the request. Check the base URL and model.",
-        )),
+        status => {
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            let reason = [&body["error"]["message"], &body["error"], &body["detail"]]
+                .into_iter()
+                .find_map(Value::as_str)
+                .map(|s| s.chars().take(200).collect::<String>())
+                .filter(|s| !s.trim().is_empty() && secret.is_none_or(|k| !s.contains(k)));
+            let model = &cfg.chat_model;
+            Err(provider_error(&match reason {
+                Some(r) => format!("Provider rejected model \"{model}\": {r}"),
+                None => format!(
+                    "Provider rejected the request (HTTP {}). Check the base URL and model \"{model}\".",
+                    status.as_u16()
+                ),
+            }))
+        }
     }
 }
 

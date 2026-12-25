@@ -178,3 +178,30 @@ async fn speech_saved_to_music_library() {
         b"ID3demo"
     );
 }
+#[tokio::test]
+async fn rejected_model_error_names_model_and_reason() {
+    let (_dir, st) = test_state(None);
+    let url = mock(Router::new().route(
+        "/v1/chat/completions",
+        post(|| async {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":{"message":"dee is not a valid model ID"}})),
+            )
+        }),
+    ))
+    .await;
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"custom","base_url":url,"chat_model":"dee","key":SECRET})),
+        200,
+    )
+    .await;
+    let detail = api(&st, "test", Some(json!({})), 502).await["detail"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(detail.contains("\"dee\""), "{detail}");
+    assert!(detail.contains("not a valid model ID"), "{detail}");
+}

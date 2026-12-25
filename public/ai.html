@@ -163,6 +163,9 @@
         $('speechSecret').disabled = $('speechClear').checked = false;
         $('secret').value = '';
         $('secret').disabled = $('clear').checked = dirty = false;
+        const model = form.elements.chat_model.value;
+        const known = [...$('models').options].map(o => o.value);
+        if (known.length && model && !known.includes(model)) return `Settings saved. "${model}" is not in the model list; check the name.`;
         return 'Settings saved.';
       });
     };
@@ -170,8 +173,10 @@
       if (dirty) return 'Save your settings first.';
       const ids = await api('models');
       $('models').replaceChildren(...ids.map(id => new Option(id, id)));
-      // a model left over from the old provider makes the datalist filter every option out
-      if (!ids.includes(form.elements.chat_model.value)) form.elements.chat_model.value = '';
+      // keep typed text that narrows the list ("dee" -> deepseek/...); a leftover model matching nothing
+      // would make the datalist filter every option out
+      const typed = form.elements.chat_model.value.trim().toLowerCase();
+      if (!ids.some(id => id.toLowerCase().includes(typed))) form.elements.chat_model.value = '';
       return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
     }
     $('list').onclick = () => run(listModels);
@@ -184,9 +189,9 @@
       }
       showSpeech();
       keyStatus(data);
-      if (data.preset === 'ollama') {
+      if (data.preset === 'ollama' || data.has_key) {
         form.inert = false;
-        return listModels();
+        return listModels().catch(error => error.message);
       }
       return '';
     });
