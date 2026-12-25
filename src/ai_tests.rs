@@ -232,3 +232,22 @@ async fn speech_same_as_cli_is_503() {
     let err = api(&st, "speech", Some(json!({"text":"hello"})), 503).await;
     assert!(err["error"].as_str().unwrap().contains("speech provider"), "{err}");
 }
+#[tokio::test]
+async fn speech_error_does_not_name_chat_model() {
+    let (_dir, st) = test_state(None);
+    let url = mock(Router::new().route(
+        "/v1/audio/speech",
+        post(|| async { (StatusCode::BAD_REQUEST, Json(json!({"error":{"message":"unknown voice"}}))) }),
+    ))
+    .await;
+    api(
+        &st,
+        "settings",
+        Some(json!({"preset":"custom","base_url":url,"chat_model":"chatmodel","tts_model":"tts","key":SECRET})),
+        200,
+    )
+    .await;
+    let err = api(&st, "speech", Some(json!({"text":"hello","voice":"nova"})), 502).await;
+    let msg = err["error"].as_str().unwrap();
+    assert!(msg.contains("unknown voice") && !msg.contains("chatmodel"), "{msg}");
+}

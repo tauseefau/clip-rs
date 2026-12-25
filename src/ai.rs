@@ -279,6 +279,7 @@ async fn request(
     messages: Option<Vec<Value>>,
     seconds: u64,
 ) -> AppResult<Value> {
+    let chat = messages.is_some().then(|| cfg.chat_model.clone());
     send(cfg, secret, seconds, |client, cfg| {
         let request = if let Some(messages) = messages {
             if cfg.chat_model.trim().is_empty() {
@@ -293,6 +294,15 @@ async fn request(
         Ok(request)
     })
     .await
+    .map_err(|mut err| {
+        if let (Some(model), Some(rest)) = (&chat, err.message.strip_prefix("Provider rejected the request")) {
+            err.message = match rest.strip_prefix(": ") {
+                Some(reason) => format!("Provider rejected model \"{model}\": {reason}"),
+                None => format!("Provider rejected model \"{model}\"{}", rest.replace("Check the base URL.", "Check the base URL and model.")),
+            };
+        }
+        err
+    })
 }
 
 pub(crate) async fn send(
@@ -342,13 +352,10 @@ async fn response(
                 .find_map(Value::as_str)
                 .map(|s| s.chars().take(200).collect::<String>())
                 .filter(|s| !s.trim().is_empty() && secret.is_none_or(|k| !s.contains(k)));
-            let model = &cfg.chat_model;
+            // request() names the chat model for chat calls; speech and model listing use other fields
             Err(provider_error(&match reason {
-                Some(r) => format!("Provider rejected model \"{model}\": {r}"),
-                None => format!(
-                    "Provider rejected the request (HTTP {}). Check the base URL and model \"{model}\".",
-                    status.as_u16()
-                ),
+                Some(r) => format!("Provider rejected the request: {r}"),
+                None => format!("Provider rejected the request (HTTP {}). Check the base URL.", status.as_u16()),
             }))
         }
     }
@@ -390,7 +397,7 @@ pub async fn test_connection(State(st): State<AppState>) -> (StatusCode, Json<Va
     match complete(
         &st,
         vec![json!({"role":"user","content":"Reply with OK."})],
-        10,
+        if cli.is_some() { 30 } else { 10 }, // a cold WSL start or a big default model needs longer
     )
     .await
     {

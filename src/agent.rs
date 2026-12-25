@@ -65,9 +65,16 @@ fn on_path(name: &str) -> Option<PathBuf> {
     })
 }
 
+/// Lookups and model lists give up instead of leaving the AI page on "Working…".
+const LIST_SECONDS: u64 = if cfg!(test) { 2 } else { 15 };
+
+async fn run_briefly(command: &Path, args: &[String]) -> Option<String> {
+    tokio::time::timeout(Duration::from_secs(LIST_SECONDS), run(command, args, None)).await.ok().flatten()
+}
+
 async fn in_wsl(name: &str) -> Option<PathBuf> {
     let script = format!("{WSL_PATH}; command -v {name}");
-    let out = run(Path::new("wsl.exe"), &["-e".into(), "bash".into(), "-lc".into(), script], None).await?;
+    let out = run_briefly(Path::new("wsl.exe"), &["-e".into(), "bash".into(), "-lc".into(), script]).await?;
     out.lines().map(str::trim).filter(|l| l.starts_with('/')).last().map(PathBuf::from)
 }
 
@@ -176,9 +183,9 @@ pub async fn models(at: &Located, cli: Cli) -> Vec<String> {
         Cli::Opencode => {
             let out = if at.wsl {
                 let script = format!("{WSL_PATH}; exec \"$0\" models");
-                run(Path::new("wsl.exe"), &["-e".into(), "bash".into(), "-lc".into(), script, at.program.display().to_string()], None).await
+                run_briefly(Path::new("wsl.exe"), &["-e".into(), "bash".into(), "-lc".into(), script, at.program.display().to_string()]).await
             } else {
-                run(&at.program, &["models".into()], None).await
+                run_briefly(&at.program, &["models".into()]).await
             };
             out.unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
         }
@@ -250,6 +257,15 @@ mod tests {
         let at = fake(dir.path(), "cat >/dev/null");
         let err = ask(&at, Cli::Opencode, "", "x", 5).await.unwrap_err();
         assert!(err.message.contains("empty reply"), "{}", err.message);
+    }
+    #[tokio::test]
+    async fn opencode_models_gives_up_on_a_hang() {
+        let _one = SERIAL.lock().await;
+        let dir = tempfile::tempdir().unwrap();
+        let at = fake(dir.path(), "sleep 30");
+        let t = std::time::Instant::now();
+        assert!(models(&at, Cli::Opencode).await.is_empty());
+        assert!(t.elapsed().as_secs() < 10);
     }
     #[tokio::test]
     async fn ask_times_out() {

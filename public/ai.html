@@ -108,7 +108,11 @@
     }
     let providerDirty = false; // listing models depends on the provider, URL and key, not the model box
     form.oninput = event => { dirty = true; if (event.target.name !== 'chat_model') providerDirty = true; };
+    let lastPreset = '';
     $('preset').onchange = () => {
+      // an OpenRouter id means nothing to a CLI and the reverse: start the model box empty
+      if (isCli(lastPreset) !== isCli($('preset').value)) form.elements.chat_model.value = '';
+      lastPreset = $('preset').value;
       form.elements.base_url.value = urls[$('preset').value] ?? '';
       $('models').replaceChildren();
       showProvider();
@@ -193,8 +197,11 @@
       $('models').replaceChildren(...ids.map(id => new Option(id, id)));
       // keep typed text that narrows the list ("dee" -> deepseek/...); a leftover model matching nothing
       // would make the datalist filter every option out
+      // CLIs take names their short list leaves out (Codex lists none), so never clear for them
       const typed = form.elements.chat_model.value.trim().toLowerCase();
-      if (!ids.some(id => id.toLowerCase().includes(typed))) form.elements.chat_model.value = '';
+      if (ids.length && !isCli($('preset').value) && !ids.some(id => id.toLowerCase().includes(typed))) {
+        form.elements.chat_model.value = '';
+      }
       if (!ids.length && isCli($('preset').value)) return 'Type a model name, or leave it empty for the default.';
       return ids.length ? 'Choose a model in the Chat model field.' : 'No models found.';
     }
@@ -207,6 +214,7 @@
         if (field.name) field.value = data[field.name];
       }
       showSpeech();
+      lastPreset = data.preset;
       showProvider();
       keyStatus(data);
       if (data.preset === 'ollama' || data.has_key || isCli(data.preset)) {
